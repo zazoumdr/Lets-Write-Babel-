@@ -9,6 +9,7 @@ namespace Babel
     /// Reads the keyboard and mouse through whichever input system the project uses:
     /// the Input System package (Unity 6 default) or the old Input Manager.
     /// Keys: WASD (ZQSD on AZERTY) or arrows to move, Shift to run, mouse to look, E to interact, Esc for the menu.
+    /// While sitting at your desk, every letter you type is written into the book.
     /// </summary>
     public static class InputShim
     {
@@ -37,6 +38,32 @@ namespace Babel
         public static bool InteractHeld() { var k = Keyboard.current; return k != null && k.eKey.isPressed; }
         public static bool EscapePressed() { var k = Keyboard.current; return k != null && k.escapeKey.wasPressedThisFrame; }
         public static bool ClickPressed() { var m = Mouse.current; return m != null && m.leftButton.wasPressedThisFrame; }
+
+        static readonly System.Text.StringBuilder typed = new System.Text.StringBuilder();
+        static Keyboard listening;
+        static int typedFrame = -1;
+        static string typedThisFrame = "";
+
+        /// <summary>The characters typed on the keyboard this frame (letters, space, punctuation).</summary>
+        public static string TypedText()
+        {
+            var k = Keyboard.current;
+            if (k != listening)
+            {
+                if (listening != null) listening.onTextInput -= OnText;
+                listening = k;
+                if (k != null) k.onTextInput += OnText;
+            }
+            if (typedFrame != Time.frameCount)
+            {
+                typedFrame = Time.frameCount;
+                typedThisFrame = typed.ToString();
+                typed.Length = 0;
+            }
+            return typedThisFrame;
+        }
+
+        static void OnText(char c) { typed.Append(c); }
 #else
         public static Vector2 Move()
         {
@@ -52,6 +79,9 @@ namespace Babel
         public static bool InteractHeld() { return Input.GetKey(KeyCode.E); }
         public static bool EscapePressed() { return Input.GetKeyDown(KeyCode.Escape); }
         public static bool ClickPressed() { return Input.GetMouseButtonDown(0); }
+
+        /// <summary>The characters typed on the keyboard this frame (letters, space, punctuation).</summary>
+        public static string TypedText() { return Input.inputString; }
 #endif
     }
 }

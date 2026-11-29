@@ -12,13 +12,13 @@ namespace Babel
     public class Desk : MonoBehaviour, IInteractable
     {
         [Header("Rôle")]
-        [Tooltip("Coche pour TON bureau : tu y écris en tenant E. Les autres bureaux attendent un écrivain embauché.")]
+        [Tooltip("Coche pour TON bureau : tu t'y assois avec E et tu écris en tapant au clavier. Les autres bureaux attendent un écrivain embauché.")]
         public bool isPlayerDesk;
         [Tooltip("Numéro dans la sauvegarde. Chaque bureau doit avoir le sien (clic droit sur le Game Manager > Renuméroter).")]
         public int saveIndex;
 
         [Header("Points (créés tout seuls à l'ajout du composant)")]
-        [Tooltip("Où l'écrivain s'assoit (repère vert).")]
+        [Tooltip("Où l'écrivain s'assoit (repère vert). Sur ton bureau, c'est là que tu t'assois.")]
         public Transform seat;
         [Tooltip("Où le bibliothécaire se tient pour prendre les livres (repère jaune).")]
         public Transform approach;
@@ -67,6 +67,12 @@ namespace Babel
             }
             if (Pile >= gm.DeskPileMax) Progress = Mathf.Min(Progress, perBook - 0.01f);
             RefreshVisual();
+        }
+
+        /// <summary>The player typed `keys` characters at this desk.</summary>
+        public void Type(int keys)
+        {
+            if (GM != null && keys > 0) Write(keys * GM.PagesPerKeystroke);
         }
 
         public int Reserve(int want)
@@ -137,11 +143,11 @@ namespace Babel
             int per = gm.Config.pagesPerBook;
             string pages = Mathf.FloorToInt(Progress) + " / " + per + " pages";
             string books = AvailablePile > 0 ? "  ·  " + AvailablePile + (AvailablePile == 1 ? " book" : " books") + " waiting" : "";
-            if (AvailablePile > 0 && p.Carrying < p.Capacity) return "E  Take books" + books + (isPlayerDesk ? "  ·  hold E to write" : "");
+            if (AvailablePile > 0 && p.Carrying < p.Capacity) return "E  Take books" + books;
             if (isPlayerDesk)
             {
                 if (IsFull) return "Desk full: carry the books to a shelf first" + books;
-                return "Hold E to write  ·  " + pages + books;
+                return "E  Sit and write  ·  " + pages + books;
             }
             if (Occupant == null) return "Empty desk: hire a writer in the hiring room";
             return (IsFull ? "Waiting for a bookkeeper" : "A monkey is typing") + "  ·  " + pages + books;
@@ -149,14 +155,14 @@ namespace Babel
 
         public void Interact(PlayerInteractor p)
         {
-            if (AvailablePile <= 0 || p.Carrying >= p.Capacity) return;
-            int n = TakeFree(p.Capacity - p.Carrying);
-            p.AddBooks(n);
+            if (AvailablePile > 0 && p.Carrying < p.Capacity)
+            {
+                p.AddBooks(TakeFree(p.Capacity - p.Carrying));
+                return;
+            }
+            if (isPlayerDesk && !IsFull) p.SitAt(this);
         }
 
-        public void HoldInteract(PlayerInteractor p, float dt)
-        {
-            if (isPlayerDesk && GM != null) Write(GM.HandPagesPerSecond * dt);
-        }
+        public void HoldInteract(PlayerInteractor p, float dt) { }
     }
 }

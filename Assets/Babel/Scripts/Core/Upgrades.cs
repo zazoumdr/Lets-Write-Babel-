@@ -8,7 +8,7 @@ namespace Babel
     public enum UpgradeId
     {
         [InspectorName("Vitesse des écrivains (×)")] Typewriters = 0,
-        [InspectorName("Vitesse d'écriture du joueur (×)")] Quill = 1,
+        [InspectorName("Pages par touche tapée (×)")] Quill = 1,
         [InspectorName("Valeur d'un livre (+%)")] Binding = 2,
         [InspectorName("Vitesse des bibliothécaires (+%)")] Shoes = 3,
         [InspectorName("Livres portés par bibliothécaire (+)")] Cart = 4,
@@ -59,7 +59,7 @@ namespace Babel
             return new List<UpgradeDef>
             {
                 new UpgradeDef(UpgradeId.Typewriters, "Better typewriters", "Writers write 25% faster per level.", 30f, 1.6f, 15, 0.25f),
-                new UpgradeDef(UpgradeId.Quill, "Sharper quill", "You write by hand 50% faster per level.", 10f, 1.55f, 10, 0.5f),
+                new UpgradeDef(UpgradeId.Quill, "Sharper quill", "Each key you type writes 50% more per level.", 10f, 1.55f, 10, 0.5f),
                 new UpgradeDef(UpgradeId.Binding, "Fine binding", "Each book is worth 50% more per level.", 40f, 1.7f, 20, 0.5f),
                 new UpgradeDef(UpgradeId.Shoes, "Soft shoes", "Bookkeepers walk 15% faster per level.", 35f, 1.6f, 10, 0.15f),
                 new UpgradeDef(UpgradeId.Cart, "Book cart", "Bookkeepers carry 1 more book per level.", 60f, 2.2f, 5, 1f),

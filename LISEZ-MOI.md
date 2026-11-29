@@ -1,7 +1,7 @@
 # Babel : boucle de jeu pour Unity
 
 L'étage 1 jouable avec des formes provisoires, construit d'après les pièces déclarées (onglet Rooms, F1-01 à F1-06).
-Tous les paramètres sont expliqués dans le document « Babel : paramètres des scripts Unity » (https://claude.ai/artifact/VgX63v48JGHadu6obrsUK6), et en survolant chaque champ dans l'Inspector.
+Tous les paramètres sont expliqués dans le document « Babel : paramètres des scripts Unity », et en survolant chaque champ dans l'Inspector.
 
 ## Démarrage
 
@@ -28,7 +28,11 @@ La liste complète des modèles à faire, avec tailles et priorités, est dans l
 
 ## Touches
 
-ZQSD / WASD ou flèches pour marcher, Maj pour courir, souris pour regarder, E pour utiliser (tenir E à ton bureau pour écrire), Échap pour le menu pause.
+ZQSD / WASD ou flèches pour marcher, Maj pour courir, souris pour regarder, E pour utiliser, Échap pour le menu pause.
+
+**Écrire** : à ton bureau, E pour t'asseoir. La caméra se penche sur la feuille et chaque lettre que tu tapes au clavier écrit dans le livre (Game Config > Pages Per Keystroke, 4 pages par touche au départ). Seuls les lettres, l'espace, la virgule et le point comptent : à Babel on n'efface rien. Échap pour te lever, puis E pour prendre les livres finis.
+
+**Déplacements du personnel** : au lancement, le Game Manager construit la zone où l'on peut marcher à partir des colliders de la scène (composant Runtime NavMesh). Écrivains et bibliothécaires contournent ainsi les box, les bureaux et les murs. Un meuble sans collider est traversé : garde un collider sur tes modèles.
 
 ## Le menu Babel
 

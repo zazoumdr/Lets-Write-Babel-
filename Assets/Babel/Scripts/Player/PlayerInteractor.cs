@@ -5,6 +5,7 @@ namespace Babel
 {
     /// <summary>
     /// Aims at whatever is in front of the camera, shows its prompt, and uses it with E.
+    /// At your own desk, E sits you down: every letter you then type is written into the book; Esc gets you up.
     /// Also holds the books the player is carrying (how many: Game Config > Player Carry Capacity, plus the Satchel upgrade).
     /// </summary>
     public class PlayerInteractor : MonoBehaviour
@@ -22,9 +23,29 @@ namespace Babel
         [Tooltip("Livres dessinés au maximum dans les mains.")]
         [Min(0)] public int maxCarriedShown = 12;
 
+        [Header("Assis au bureau")]
+        [Tooltip("Angle de la caméra vers le bas quand tu es assis, en degrés.")]
+        [Range(0f, 80f)] public float seatedLookDown = 35f;
+        [Tooltip("Hauteur des yeux quand tu es assis, en mètres (debout : 1,65).")]
+        [Min(0.5f)] public float seatedEyeHeight = 1.2f;
+        [Tooltip("Nombre de lignes tapées affichées sur la feuille à l'écran.")]
+        [Range(1, 12)] public int linesShown = 6;
+
         public int Carrying { get; private set; }
         public int Capacity { get { return GameManager.Instance != null ? GameManager.Instance.PlayerCarryCapacity : 2; } }
         public string FocusPrompt { get; private set; }
+
+        /// <summary>The desk you are sitting at, or null when standing.</summary>
+        public Desk SeatedAt { get; private set; }
+        public bool IsSeated { get { return SeatedAt != null; } }
+        /// <summary>Lines you typed (80 characters each, like a line of a Borges book). The last one is being written.</summary>
+        public IList<string> TypedLines { get { return typedLines; } }
+
+        const int LineLength = 80;
+        readonly List<string> typedLines = new List<string> { "" };
+        Vector3 standPosition;
+        Quaternion standRotation;
+        float standEyeHeight;
 
         IInteractable focus;
         readonly List<GameObject> carriedVisuals = new List<GameObject>();
@@ -41,6 +62,7 @@ namespace Babel
         {
             focus = null;
             FocusPrompt = "";
+            if (IsSeated) { TypeAtDesk(); return; }
             if (InputShim.UIOpen || cam == null) return;
 
             Ray ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
@@ -52,6 +74,81 @@ namespace Babel
             if (InputShim.InteractPressed()) focus.Interact(this);
             if (InputShim.InteractHeld()) focus.HoldInteract(this, Time.deltaTime);
             FocusPrompt = focus.Prompt(this);
+        }
+
+        // ---------- sitting and typing ----------
+
+        /// <summary>Sits at a desk: the camera looks down at it and every key typed writes into the book.</summary>
+        public void SitAt(Desk desk)
+        {
+            if (desk == null || IsSeated) return;
+            SeatedAt = desk;
+            standPosition = transform.position;
+            standRotation = transform.rotation;
+            var cc = GetComponent<CharacterController>();
+            if (cc != null) cc.enabled = false;
+            Vector3 seat = desk.SeatPoint;
+            Vector3 face = desk.transform.position - seat;
+            face.y = 0f;
+            transform.position = new Vector3(seat.x, transform.position.y, seat.z);
+            if (face.sqrMagnitude > 0.001f) transform.rotation = Quaternion.LookRotation(face.normalized);
+            var fpc = GetComponent<FirstPersonController>();
+            if (fpc != null)
+            {
+                fpc.Locked = true;
+                if (fpc.cameraPivot != null)
+                {
+                    standEyeHeight = fpc.cameraPivot.localPosition.y;
+                    var lp = fpc.cameraPivot.localPosition;
+                    fpc.cameraPivot.localPosition = new Vector3(lp.x, seatedEyeHeight, lp.z);
+                }
+                fpc.SetPitch(seatedLookDown);
+            }
+            InputShim.TypedText(); // drop the E that made you sit down
+        }
+
+        /// <summary>Gets up from the desk, a step back from where you sat.</summary>
+        public void StandUp()
+        {
+            if (!IsSeated) return;
+            Vector3 seat = SeatedAt.SeatPoint;
+            Vector3 back = seat - SeatedAt.transform.position;
+            back.y = 0f;
+            SeatedAt = null;
+            transform.position = new Vector3(seat.x, standPosition.y, seat.z) + (back.sqrMagnitude > 0.001f ? back.normalized * 0.4f : Vector3.zero);
+            var fpc = GetComponent<FirstPersonController>();
+            if (fpc != null)
+            {
+                fpc.Locked = false;
+                if (fpc.cameraPivot != null)
+                {
+                    var lp = fpc.cameraPivot.localPosition;
+                    fpc.cameraPivot.localPosition = new Vector3(lp.x, standEyeHeight, lp.z);
+                }
+                fpc.SetPitch(10f);
+            }
+            var cc = GetComponent<CharacterController>();
+            if (cc != null) cc.enabled = true;
+        }
+
+        void TypeAtDesk()
+        {
+            if (InputShim.UIOpen) return;
+            string typed = InputShim.TypedText();
+            if (string.IsNullOrEmpty(typed)) return;
+            int keys = 0;
+            foreach (char raw in typed)
+            {
+                char c = char.ToLowerInvariant(raw);
+                bool ok = (c >= 'a' && c <= 'z') || c == ' ' || c == ',' || c == '.';
+                if (!ok) continue; // Babel never erases: backspace, enter and the rest do nothing
+                keys++;
+                int last = typedLines.Count - 1;
+                if (typedLines[last].Length >= LineLength) { typedLines.Add(""); last++; }
+                typedLines[last] += c;
+            }
+            while (typedLines.Count > 40) typedLines.RemoveAt(0);
+            if (keys > 0) SeatedAt.Type(keys);
         }
 
         public void AddBooks(int n) { SetCarrying(Carrying + n); }

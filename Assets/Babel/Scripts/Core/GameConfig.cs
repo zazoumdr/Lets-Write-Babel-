@@ -20,8 +20,8 @@ namespace Babel
         [Min(1)] public int booksPerBay = 32;
 
         [Header("Joueur")]
-        [Tooltip("Pages par seconde quand tu tiens E à ton bureau.")]
-        [Min(0)] public float handPagesPerSecond = 30f;
+        [Tooltip("Pages écrites à chaque touche tapée quand tu es assis à ton bureau. 4 = un livre de 410 pages en 103 touches.")]
+        [Min(0)] public float pagesPerKeystroke = 4f;
         [Tooltip("Livres que tu peux porter en même temps, avant améliorations.")]
         [Min(1)] public int playerCarryCapacity = 2;
 

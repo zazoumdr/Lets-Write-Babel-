@@ -35,6 +35,10 @@ namespace Babel
         [Tooltip("Modèle d'un livre, utilisé pour les piles sur les bureaux et dans les mains (facultatif). Vide = un bloc.")]
         public GameObject bookPrefab;
 
+        [Header("Déplacements")]
+        [Tooltip("Construit au lancement la zone où le personnel peut marcher, pour qu'il contourne les meubles. Décoche si tu as cuit ton propre NavMesh.")]
+        public bool buildNavMeshAtStart = true;
+
         [Header("Pilier central")]
         [Tooltip("Le pilier au centre de l'étage. Le personnel en fait le tour au lieu de le traverser (inutile avec un NavMesh).")]
         public Transform pillar;
@@ -66,6 +70,8 @@ namespace Babel
             Instance = this;
             if (config == null) config = ScriptableObject.CreateInstance<GameConfig>();
             Visuals.BookPrefab = bookPrefab;
+            if (buildNavMeshAtStart && FindObjectsByType<RuntimeNavMesh>(FindObjectsSortMode.None).Length == 0)
+                gameObject.AddComponent<RuntimeNavMesh>();
             State = new GameState();
             FixUpgradeArray();
         }
@@ -111,7 +117,7 @@ namespace Babel
         float Effect(UpgradeId id) { var u = config.Upgrade(id); return u != null ? u.effectPerLevel : 0f; }
 
         public float WriterPagesPerSecond { get { return config.writerPagesPerSecond * Mathf.Pow(1f + Effect(UpgradeId.Typewriters), Level(UpgradeId.Typewriters)); } }
-        public float HandPagesPerSecond { get { return config.handPagesPerSecond * Mathf.Pow(1f + Effect(UpgradeId.Quill), Level(UpgradeId.Quill)); } }
+        public float PagesPerKeystroke { get { return config.pagesPerKeystroke * Mathf.Pow(1f + Effect(UpgradeId.Quill), Level(UpgradeId.Quill)); } }
         public double BookValue { get { return config.baseBookValue * (1.0 + Effect(UpgradeId.Binding) * Level(UpgradeId.Binding)); } }
         public float BookkeeperSpeed { get { return config.bookkeeperSpeed * (1f + Effect(UpgradeId.Shoes) * Level(UpgradeId.Shoes)); } }
         public int BookkeeperCarry { get { return config.bookkeeperCarry + Mathf.RoundToInt(Effect(UpgradeId.Cart) * Level(UpgradeId.Cart)); } }
@@ -332,7 +338,7 @@ namespace Babel
 
             if (PlayerInteractor.Instance != null) PlayerInteractor.Instance.SetCarrying(State.playerCarrying);
             if (State.booksShelved == 0 && State.booksWritten == 0)
-                Say("Sit at your desk and hold E to write. " + config.pagesPerBook + " pages make a book.");
+                Say("Sit at your desk (E) and type on your keyboard to write. " + config.pagesPerBook + " pages make a book.");
         }
 
         /// <summary>Deletes the save and starts again from nothing, without reloading the scene.</summary>
@@ -351,7 +357,7 @@ namespace Babel
             foreach (var s in shelves) s.Restore(0);
             if (PlayerInteractor.Instance != null) PlayerInteractor.Instance.SetCarrying(0);
             autosaveTimer = 0f;
-            Say("The library is empty again. Sit at your desk and hold E to write.");
+            Say("The library is empty again. Sit at your desk (E) and type to write.");
         }
 
         // ---------- test tools (right-click the component, or the buttons in its Inspector) ----------

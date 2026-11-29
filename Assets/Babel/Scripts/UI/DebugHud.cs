@@ -74,7 +74,11 @@ namespace Babel
 
         void Update()
         {
-            if (InputShim.EscapePressed()) { if (Menu != HudMenu.None) Close(); else Open(HudMenu.Pause); }
+            if (!InputShim.EscapePressed()) return;
+            var p = PlayerInteractor.Instance;
+            if (Menu != HudMenu.None) Close();
+            else if (p != null && p.IsSeated) p.StandUp();
+            else Open(HudMenu.Pause);
         }
 
         // ---------- drawing ----------
@@ -110,9 +114,11 @@ namespace Babel
             float w = Screen.width / scale, h = Screen.height / scale;
 
             if (showStats) DrawStats(gm);
-            DrawPrompt(w, h);
+            var seated = PlayerInteractor.Instance;
+            if (seated != null && seated.IsSeated && Menu == HudMenu.None) DrawTypingSheet(gm, seated, w, h);
+            else DrawPrompt(w, h);
             DrawMessages(w, h);
-            if (showControls) GUI.Label(new Rect(24, h - 44, w - 48, 30), "WASD move  ·  Shift run  ·  E use (hold at your desk to write)  ·  Esc menu", small);
+            if (showControls) GUI.Label(new Rect(24, h - 44, w - 48, 30), "WASD/ZQSD move  ·  Shift run  ·  E use (sit at your desk, then type to write)  ·  Esc menu", small);
 
             if (Menu == HudMenu.Hiring) DrawWindow(w, h, "Hiring room", DrawHiring);
             else if (Menu == HudMenu.Upgrades) DrawWindow(w, h, "Upgrade room", DrawUpgrades);
@@ -143,6 +149,38 @@ namespace Babel
             var p = PlayerInteractor.Instance;
             if (p != null && !string.IsNullOrEmpty(p.FocusPrompt))
                 GUI.Label(new Rect(w / 2 - 500, h / 2 + 30, 1000, 40), p.FocusPrompt, prompt);
+        }
+
+        GUIStyle sheetStyle, sheetText;
+
+        void DrawTypingSheet(GameManager gm, PlayerInteractor p, float w, float h)
+        {
+            if (sheetStyle == null)
+            {
+                var bg = new Texture2D(1, 1);
+                bg.SetPixel(0, 0, new Color(0.93f, 0.88f, 0.76f, 0.96f));
+                bg.Apply();
+                sheetStyle = new GUIStyle(GUI.skin.box) { padding = new RectOffset(24, 24, 16, 16) };
+                sheetStyle.normal.background = bg;
+                sheetText = new GUIStyle(GUI.skin.label) { fontSize = 22, wordWrap = false };
+                sheetText.normal.textColor = new Color(0.17f, 0.12f, 0.08f);
+            }
+            var desk = p.SeatedAt;
+            float sw = 1060f, sh = 70f + p.linesShown * 30f + 40f;
+            GUILayout.BeginArea(new Rect((w - sw) / 2f, h - sh - 70f, sw, sh), sheetStyle);
+            int per = gm.Config.pagesPerBook;
+            float pageInBook = desk.Progress;
+            GUILayout.Label("Volume in progress  ·  page " + Mathf.Min(per, Mathf.FloorToInt(pageInBook) + 1) + " / " + per
+                + (desk.Pile > 0 ? "  ·  " + desk.Pile + " finished on the desk" : "")
+                + "  ·  each key writes " + Fmt(gm.PagesPerKeystroke) + " pages", sheetText);
+            GUILayout.Space(6);
+            var lines = p.TypedLines;
+            int start = Mathf.Max(0, lines.Count - p.linesShown);
+            for (int i = start; i < lines.Count; i++)
+                GUILayout.Label(lines[i] + (i == lines.Count - 1 ? "▍" : ""), sheetText);
+            GUILayout.FlexibleSpace();
+            GUILayout.Label(desk.IsFull ? "The desk is full: press Esc, then E to take the books to a shelf." : "Type anything. Esc to stand up.", sheetText);
+            GUILayout.EndArea();
         }
 
         void DrawMessages(float w, float h)
