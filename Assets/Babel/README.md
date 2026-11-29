@@ -1,0 +1,64 @@
+# Babel : boucle de jeu pour Unity
+
+L'étage 1 jouable avec des formes provisoires, construit d'après les pièces déclarées (onglet Rooms, F1-01 à F1-06).
+Tous les paramètres sont expliqués dans le document « Babel : paramètres des scripts Unity » (https://claude.ai/artifact/VgX63v48JGHadu6obrsUK6), et en survolant chaque champ dans l'Inspector.
+
+## Démarrage
+
+**Avec le projet fourni** (dossier `BabelUnity`) :
+1. Unity Hub > **Add** > **Add project from disk**, choisis le dossier `BabelUnity`, puis ouvre-le avec Unity 6 (ou 2022.3).
+2. À la première ouverture, Unity propose de **créer les prefabs gris et la scène** : clique sur **Créer**.
+3. La scène `Assets/Babel/Scenes/Floor1_Greybox` s'ouvre. Appuie sur Play et clique dans la vue Game.
+
+**Dans un projet existant** : copie ce dossier `Babel` dans `Assets`, puis menu **Babel > Créer les prefabs gris et la scène**.
+
+## Les prefabs gris
+
+Chaque meuble et chaque personnage est un prefab gris à la bonne taille, dans `Assets/Babel/Prefabs/Greybox` (18 prefabs). La scène est construite avec ces prefabs : quand tu remplaces le contenu d'un prefab par ton modèle, tous les exemplaires de la scène changent.
+
+Pour remplacer un prefab par ton modèle :
+1. Double-clique sur le prefab pour l'ouvrir.
+2. Glisse ton modèle dedans, en enfant de la racine. Le pivot est au sol, au centre, et l'avant regarde vers +Z (la flèche bleue).
+3. Supprime les blocs gris (Desk, Counter, Body...) mais **garde les objets spéciaux** : Seat, Approach, Pile, Hands, Light, et les composants (Desk, Shelf Bay, Bed...). Vérifie qu'il reste un collider.
+4. Sauvegarde le prefab : toute la scène est à jour.
+
+La liste complète des modèles à faire, avec tailles et priorités, est dans l'onglet **Modèles 3D** de la feuille de backlog.
+
+**Babel > Reconstruire la scène avec les prefabs** recrée la scène sans toucher à tes prefabs.
+
+## Touches
+
+ZQSD / WASD ou flèches pour marcher, Maj pour courir, souris pour regarder, E pour utiliser (tenir E à ton bureau pour écrire), Échap pour le menu pause.
+
+## Le menu Babel
+
+- **Créer les prefabs gris et la scène** : les 18 prefabs et la scène de l'étage 1.
+- **Reconstruire la scène avec les prefabs** : refait la scène, garde tes prefabs.
+- **Construire l'étage 1 dans la scène** : l'étage en blocs dans la scène ouverte, sans prefabs.
+- **Créer un Game Config** : le fichier qui contient tous les chiffres, relié tout seul au Game Manager.
+- **Effacer la sauvegarde** / **Ouvrir le dossier de sauvegarde**.
+- **Renuméroter bureaux et étagères** : après avoir ajouté ou supprimé des meubles.
+
+## Pratique dans l'Inspector
+
+- Chaque champ a une explication au survol.
+- Clic droit sur le titre d'un composant pour ses actions (créer les points, générer un meuble, tests).
+- Ajouter **Desk** ou **Shelf Bay** à un objet crée tout seul les points dont il a besoin.
+- Repères colorés dans la scène : vert = siège, jaune = point du bibliothécaire, bleu = pile de livres, cyan = personnel, rouge = contour du pilier, orange = zones.
+- En jeu, l'Inspector du Game Manager montre les chiffres en direct et des boutons de test (+1000 pièces, remplir les étagères...).
+- Les améliorations se modifient dans le Game Config (nom, prix, gain, niveau maximum).
+
+## Les dossiers
+
+| Dossier | Contenu |
+|---|---|
+| `Scripts/Core` | Game Manager, Game Config, sauvegarde, améliorations |
+| `Scripts/World` | Bureaux, bibliothèques, stations, lit, escalier, renard, zone musicale, formes provisoires |
+| `Scripts/Agents` | Écrivains, bibliothécaires, marche |
+| `Scripts/Player` | Déplacement, interaction, touches |
+| `Scripts/UI` | Interface provisoire (Debug Hud) |
+| `Scripts/Bootstrap` | Construction de l'étage 1 |
+| `Editor` | Menu Babel, création des prefabs gris, Inspector du Game Manager |
+| `Prefabs/Greybox` | Les prefabs gris (créés à la première ouverture) |
+| `Scenes` | La scène Floor1_Greybox (créée à la première ouverture) |
+| `Generated` | Matériaux créés par « Construire l'étage 1 » (apparaît à la première construction) |
