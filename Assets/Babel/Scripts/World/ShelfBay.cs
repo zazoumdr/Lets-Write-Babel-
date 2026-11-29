@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Babel
 {
     /// <summary>
-    /// One bookcase (Borges: 32 books to a shelf). Books put here earn coins.
+    /// One bookcase (Borges: 32 books to a shelf). Books put here earn coins, and filling it pays a bonus.
     /// When every bookcase on the floor is full, the floor is complete.
     /// Adding this component creates its Approach point as a child.
     /// </summary>
@@ -62,7 +62,7 @@ namespace Babel
             reserved -= n;
             Count += n;
             RefreshVisual();
-            if (GameManager.Instance != null) GameManager.Instance.NotifyBooksShelved(n);
+            if (GameManager.Instance != null) GameManager.Instance.NotifyBooksShelved(n, this);
             return n;
         }
 
@@ -72,7 +72,7 @@ namespace Babel
             int n = Mathf.Clamp(want, 0, Free);
             Count += n;
             RefreshVisual();
-            if (GameManager.Instance != null) GameManager.Instance.NotifyBooksShelved(n);
+            if (GameManager.Instance != null) GameManager.Instance.NotifyBooksShelved(n, this);
             return n;
         }
 

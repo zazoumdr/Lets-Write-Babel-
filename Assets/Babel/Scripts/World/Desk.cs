@@ -29,7 +29,10 @@ namespace Babel
         [Tooltip("Nombre maximum de livres dessinés sur la pile (le compte réel peut être plus grand).")]
         [Min(0)] public int maxPileShown = 12;
 
+        /// <summary>Letters written in the book in progress.</summary>
         public float Progress { get; private set; }
+        /// <summary>How many letters the book in progress needs (random for each book).</summary>
+        public int BookLength { get; private set; }
         public int Pile { get; private set; }
         public WriterAgent Occupant { get; set; }
 
@@ -44,35 +47,35 @@ namespace Babel
 
         public bool IsFull { get { return GM != null && Pile >= GM.DeskPileMax; } }
 
-        public void Restore(float progress, int pile)
+        public void Restore(float progress, int pile, int bookLength = 0)
         {
-            Progress = Mathf.Max(0f, progress);
+            BookLength = bookLength > 0 ? bookLength : (GM != null ? GM.RandomBookLength() : 240);
+            Progress = Mathf.Clamp(progress, 0f, BookLength - 0.01f);
             Pile = Mathf.Max(0, pile);
             reserved = 0;
             RefreshVisual();
         }
 
-        /// <summary>Adds pages. Finished books land on the pile. Does nothing while the pile is full.</summary>
-        public void Write(float pages)
+        /// <summary>Adds letters. A book is done when it reaches its length; the next one gets a new random length.
+        /// Finished books land on the pile. Does nothing while the pile is full. Returns the books finished.</summary>
+        public int Write(float letters)
         {
             var gm = GM;
-            if (gm == null || pages <= 0f || IsFull) return;
-            int perBook = Mathf.Max(1, gm.Config.pagesPerBook);
-            Progress += pages;
-            while (Progress >= perBook && Pile < gm.DeskPileMax)
+            if (gm == null || letters <= 0f || IsFull) return 0;
+            if (BookLength <= 0) BookLength = gm.RandomBookLength();
+            int done = 0;
+            Progress += letters;
+            while (Progress >= BookLength && Pile < gm.DeskPileMax)
             {
-                Progress -= perBook;
+                Progress -= BookLength;
                 Pile++;
+                done++;
+                BookLength = gm.RandomBookLength();
                 gm.NotifyBookWritten();
             }
-            if (Pile >= gm.DeskPileMax) Progress = Mathf.Min(Progress, perBook - 0.01f);
+            if (Pile >= gm.DeskPileMax) Progress = Mathf.Min(Progress, BookLength - 0.01f);
             RefreshVisual();
-        }
-
-        /// <summary>The player typed `keys` characters at this desk.</summary>
-        public void Type(int keys)
-        {
-            if (GM != null && keys > 0) Write(keys * GM.PagesPerKeystroke);
+            return done;
         }
 
         public int Reserve(int want)
@@ -140,8 +143,7 @@ namespace Babel
         {
             var gm = GM;
             if (gm == null) return "";
-            int per = gm.Config.pagesPerBook;
-            string pages = Mathf.FloorToInt(Progress) + " / " + per + " pages";
+            string pages = Mathf.FloorToInt(Progress) + " / " + BookLength + " letters";
             string books = AvailablePile > 0 ? "  ·  " + AvailablePile + (AvailablePile == 1 ? " book" : " books") + " waiting" : "";
             if (AvailablePile > 0 && p.Carrying < p.Capacity) return "E  Take books" + books;
             if (isPlayerDesk)

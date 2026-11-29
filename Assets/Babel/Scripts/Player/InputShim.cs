@@ -9,7 +9,7 @@ namespace Babel
     /// Reads the keyboard and mouse through whichever input system the project uses:
     /// the Input System package (Unity 6 default) or the old Input Manager.
     /// Keys: WASD (ZQSD on AZERTY) or arrows to move, Shift to run, mouse to look, E to interact, Esc for the menu.
-    /// While sitting at your desk, every letter you type is written into the book.
+    /// While sitting at your desk, every key you press (Esc aside) writes one letter into the book.
     /// </summary>
     public static class InputShim
     {
@@ -43,8 +43,26 @@ namespace Babel
         static Keyboard listening;
         static int typedFrame = -1;
         static string typedThisFrame = "";
+        static int keysFrame = -1;
+        static string keysThisFrame = "";
 
-        /// <summary>The characters typed on the keyboard this frame (letters, space, punctuation).</summary>
+        /// <summary>One character per key pressed this frame, Esc aside: the character the key typed,
+        /// or '\0' for a key that types nothing (Enter, Backspace, Shift, arrows, F1...).</summary>
+        public static string Keystrokes()
+        {
+            if (keysFrame == Time.frameCount) return keysThisFrame;
+            keysFrame = Time.frameCount;
+            var sb = new System.Text.StringBuilder();
+            foreach (char c in TypedText()) if (c >= ' ' && c != (char)127) sb.Append(c);
+            var k = Keyboard.current;
+            int presses = 0;
+            if (k != null) foreach (var key in k.allKeys) if (key != null && key != k.escapeKey && key.wasPressedThisFrame) presses++;
+            for (int i = sb.Length; i < presses; i++) sb.Append('\0');
+            keysThisFrame = sb.ToString();
+            return keysThisFrame;
+        }
+
+        /// <summary>The characters typed on the keyboard this frame.</summary>
         public static string TypedText()
         {
             var k = Keyboard.current;
@@ -80,8 +98,31 @@ namespace Babel
         public static bool EscapePressed() { return Input.GetKeyDown(KeyCode.Escape); }
         public static bool ClickPressed() { return Input.GetMouseButtonDown(0); }
 
-        /// <summary>The characters typed on the keyboard this frame (letters, space, punctuation).</summary>
+        /// <summary>The characters typed on the keyboard this frame.</summary>
         public static string TypedText() { return Input.inputString; }
+
+        // Keys that type no character (Input.inputString misses them or gives control codes).
+        static readonly KeyCode[] silentKeys =
+        {
+            KeyCode.Backspace, KeyCode.Return, KeyCode.KeypadEnter, KeyCode.Tab, KeyCode.Delete, KeyCode.Insert,
+            KeyCode.Home, KeyCode.End, KeyCode.PageUp, KeyCode.PageDown,
+            KeyCode.UpArrow, KeyCode.DownArrow, KeyCode.LeftArrow, KeyCode.RightArrow,
+            KeyCode.F1, KeyCode.F2, KeyCode.F3, KeyCode.F4, KeyCode.F5, KeyCode.F6,
+            KeyCode.F7, KeyCode.F8, KeyCode.F9, KeyCode.F10, KeyCode.F11, KeyCode.F12,
+            KeyCode.LeftShift, KeyCode.RightShift, KeyCode.LeftControl, KeyCode.RightControl,
+            KeyCode.LeftAlt, KeyCode.RightAlt, KeyCode.AltGr, KeyCode.CapsLock, KeyCode.Numlock,
+            KeyCode.ScrollLock, KeyCode.Print, KeyCode.Pause, KeyCode.Menu,
+        };
+
+        /// <summary>One character per key pressed this frame, Esc aside: the character the key typed,
+        /// or '\0' for a key that types nothing (Enter, Backspace, Shift, arrows, F1...).</summary>
+        public static string Keystrokes()
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (char c in Input.inputString) if (c >= ' ' && c != (char)127) sb.Append(c);
+            foreach (var key in silentKeys) if (Input.GetKeyDown(key)) sb.Append('\0');
+            return sb.ToString();
+        }
 #endif
     }
 }

@@ -12,22 +12,26 @@ namespace Babel
     public class GameConfig : ScriptableObject
     {
         [Header("Livres")]
-        [Tooltip("Pages dans un livre. Borges : 410.")]
-        [Min(1)] public int pagesPerBook = 410;
+        [Tooltip("Lettres dans le livre le plus court. Chaque livre a une longueur tirée au hasard entre le minimum et le maximum.")]
+        [Min(1)] public int minBookLetters = 120;
+        [Tooltip("Lettres dans le livre le plus long.")]
+        [Min(1)] public int maxBookLetters = 360;
         [Tooltip("Pièces gagnées pour chaque livre rangé, avant améliorations.")]
         [Min(0)] public float baseBookValue = 5f;
         [Tooltip("Livres dans une bibliothèque (Shelf Bay). Borges : 32. Une bibliothèque peut avoir son propre nombre (Capacity Override).")]
         [Min(1)] public int booksPerBay = 32;
+        [Tooltip("Bonus quand une bibliothèque est pleine, en part de ce que ses livres ont rapporté. 0.5 = +50 % (32 livres à 5 pièces : +80 pièces).")]
+        [Min(0)] public float fullShelfBonus = 0.5f;
 
         [Header("Joueur")]
-        [Tooltip("Pages écrites à chaque touche tapée quand tu es assis à ton bureau. 4 = un livre de 410 pages en 103 touches.")]
-        [Min(0)] public float pagesPerKeystroke = 4f;
+        [Tooltip("Lettres écrites à chaque touche tapée quand tu es assis à ton bureau. 1 = une touche, une lettre. L'amélioration de la plume l'augmente.")]
+        [Min(0)] public float lettersPerKeystroke = 1f;
         [Tooltip("Livres que tu peux porter en même temps, avant améliorations.")]
         [Min(1)] public int playerCarryCapacity = 2;
 
         [Header("Écrivains (singes)")]
-        [Tooltip("Pages par seconde pour un écrivain, avant améliorations.")]
-        [Min(0)] public float writerPagesPerSecond = 8f;
+        [Tooltip("Lettres par seconde pour un écrivain, avant améliorations. 6 = un livre moyen (240 lettres) en 40 s.")]
+        [Min(0)] public float writerLettersPerSecond = 6f;
         [Tooltip("Prix du premier écrivain, en pièces.")]
         [Min(0)] public float writerBaseCost = 15f;
         [Tooltip("Livres finis qu'un bureau peut garder. Quand c'est plein, l'écrivain s'arrête jusqu'à ce que quelqu'un vienne les prendre.")]

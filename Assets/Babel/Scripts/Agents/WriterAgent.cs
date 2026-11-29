@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Babel
 {
     /// <summary>
-    /// A hired writer (a monkey, to start with). Walks to its desk, sits, and types pages.
+    /// A hired writer (a monkey, to start with). Walks to its desk, sits, and types letters until each book is long enough.
     /// Stops when the desk's pile of finished books is full.
     /// Created by the Game Manager when you hire one; don't place it by hand.
     /// </summary>
@@ -69,7 +69,7 @@ namespace Babel
                 return;
             }
             if (Desk.IsFull) { if (body != null) body.localRotation = Quaternion.identity; return; }
-            Desk.Write(gm.WriterPagesPerSecond * Time.deltaTime);
+            Desk.Write(gm.WriterLettersPerSecond * Time.deltaTime);
             if (body != null && typingBob > 0f)
             {
                 typingClock += Time.deltaTime * 14f;

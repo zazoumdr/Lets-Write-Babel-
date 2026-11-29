@@ -26,9 +26,9 @@ namespace Babel.EditorTools
             EditorGUILayout.LabelField("Pièces", DebugHud.Fmt(gm.State.coins));
             EditorGUILayout.LabelField("Valeur d'un livre", DebugHud.Fmt(gm.BookValue));
             EditorGUILayout.LabelField("Livres rangés", gm.BooksOnShelves + " / " + gm.ShelfCapacity);
-            EditorGUILayout.LabelField("Écrivains", gm.Writers.Count + " / " + gm.WriterDeskCount + " bureaux, " + DebugHud.Fmt(gm.PagesPerSecond) + " pages/s, " + gm.BlockedWriters + " bloqués");
+            EditorGUILayout.LabelField("Écrivains", gm.Writers.Count + " / " + gm.WriterDeskCount + " bureaux, " + DebugHud.Fmt(gm.LettersPerSecond) + " lettres/s, " + gm.BlockedWriters + " bloqués");
             EditorGUILayout.LabelField("Bibliothécaires", gm.Bookkeepers.Count + ", portent " + gm.BookkeeperCarry + " livre(s), " + gm.BookkeeperSpeed.ToString("0.0") + " m/s");
-            EditorGUILayout.LabelField("Pages par touche tapée", DebugHud.Fmt(gm.PagesPerKeystroke));
+            EditorGUILayout.LabelField("Lettres par touche tapée", DebugHud.Fmt(gm.LettersPerKeystroke));
             EditorGUILayout.LabelField("Livres écrits / rangés", gm.State.booksWritten + " / " + gm.State.booksShelved);
 
             EditorGUILayout.Space();

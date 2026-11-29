@@ -132,7 +132,7 @@ namespace Babel
             GUILayout.Label("A shelved book is worth " + Fmt(gm.BookValue), small);
             GUILayout.Space(6);
             GUILayout.Label("Floor 1 shelves: " + gm.BooksOnShelves + " / " + gm.ShelfCapacity + " books", label);
-            string writers = "Writers: " + gm.Writers.Count + " / " + gm.WriterDeskCount + " desks  ·  " + Fmt(gm.PagesPerSecond) + " pages/s";
+            string writers = "Writers: " + gm.Writers.Count + " / " + gm.WriterDeskCount + " desks  ·  " + Fmt(gm.LettersPerSecond) + " letters/s";
             GUILayout.Label(writers, label);
             if (gm.BlockedWriters > 0) GUILayout.Label(gm.BlockedWriters + " waiting: their desks are full", small);
             GUILayout.Label("Bookkeepers: " + gm.Bookkeepers.Count + "  ·  carry " + gm.BookkeeperCarry, label);
@@ -168,11 +168,9 @@ namespace Babel
             var desk = p.SeatedAt;
             float sw = 1060f, sh = 70f + p.linesShown * 30f + 40f;
             GUILayout.BeginArea(new Rect((w - sw) / 2f, h - sh - 70f, sw, sh), sheetStyle);
-            int per = gm.Config.pagesPerBook;
-            float pageInBook = desk.Progress;
-            GUILayout.Label("Volume in progress  ·  page " + Mathf.Min(per, Mathf.FloorToInt(pageInBook) + 1) + " / " + per
+            GUILayout.Label("Volume in progress  ·  " + Mathf.FloorToInt(desk.Progress) + " / " + desk.BookLength + " letters"
                 + (desk.Pile > 0 ? "  ·  " + desk.Pile + " finished on the desk" : "")
-                + "  ·  each key writes " + Fmt(gm.PagesPerKeystroke) + " pages", sheetText);
+                + (gm.LettersPerKeystroke > 1.001f ? "  ·  each key writes " + Fmt(gm.LettersPerKeystroke) + " letters" : ""), sheetText);
             GUILayout.Space(6);
             var lines = p.TypedLines;
             int start = Mathf.Max(0, lines.Count - p.linesShown);
@@ -236,7 +234,7 @@ namespace Babel
         {
             int free = gm.FreeWriterDesks;
             Row("Monkey writer",
-                "Sits at a free desk and types " + Fmt(gm.WriterPagesPerSecond) + " pages a second. Free desks: " + free,
+                "Sits at a free desk and types " + Fmt(gm.WriterLettersPerSecond) + " letters a second. Free desks: " + free,
                 free > 0 ? "Hire · " + Fmt(gm.WriterCost) : "No free desk",
                 free > 0 && gm.State.coins >= gm.WriterCost,
                 () => gm.TryHireWriter());

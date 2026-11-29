@@ -50,6 +50,8 @@ namespace Babel
 
         public event Action<string> Message;
         public event Action FloorCompleted;
+        /// <summary>A shelf got its last book; the number is the bonus paid.</summary>
+        public event Action<ShelfBay, double> ShelfFilled;
 
         readonly List<Desk> desks = new List<Desk>();
         readonly List<ShelfBay> shelves = new List<ShelfBay>();
@@ -116,8 +118,8 @@ namespace Babel
         /// <summary>Gain per level of the upgrade with this effect (0 if the Game Config has none).</summary>
         float Effect(UpgradeId id) { var u = config.Upgrade(id); return u != null ? u.effectPerLevel : 0f; }
 
-        public float WriterPagesPerSecond { get { return config.writerPagesPerSecond * Mathf.Pow(1f + Effect(UpgradeId.Typewriters), Level(UpgradeId.Typewriters)); } }
-        public float PagesPerKeystroke { get { return config.pagesPerKeystroke * Mathf.Pow(1f + Effect(UpgradeId.Quill), Level(UpgradeId.Quill)); } }
+        public float WriterLettersPerSecond { get { return config.writerLettersPerSecond * Mathf.Pow(1f + Effect(UpgradeId.Typewriters), Level(UpgradeId.Typewriters)); } }
+        public float LettersPerKeystroke { get { return config.lettersPerKeystroke * Mathf.Pow(1f + Effect(UpgradeId.Quill), Level(UpgradeId.Quill)); } }
         public double BookValue { get { return config.baseBookValue * (1.0 + Effect(UpgradeId.Binding) * Level(UpgradeId.Binding)); } }
         public float BookkeeperSpeed { get { return config.bookkeeperSpeed * (1f + Effect(UpgradeId.Shoes) * Level(UpgradeId.Shoes)); } }
         public int BookkeeperCarry { get { return config.bookkeeperCarry + Mathf.RoundToInt(Effect(UpgradeId.Cart) * Level(UpgradeId.Cart)); } }
@@ -133,7 +135,15 @@ namespace Babel
         public int WriterDeskCount { get { int t = 0; foreach (var d in desks) if (!d.isPlayerDesk) t++; return t; } }
         public int FreeWriterDesks { get { int t = 0; foreach (var d in desks) if (!d.isPlayerDesk && d.Occupant == null) t++; return t; } }
         public int BlockedWriters { get { int t = 0; foreach (var w in writers) if (w.IsBlocked) t++; return t; } }
-        public float PagesPerSecond { get { int t = 0; foreach (var w in writers) if (w.IsSeated && !w.IsBlocked) t++; return t * WriterPagesPerSecond; } }
+        public float LettersPerSecond { get { int t = 0; foreach (var w in writers) if (w.IsSeated && !w.IsBlocked) t++; return t * WriterLettersPerSecond; } }
+
+        /// <summary>A random length for a new book, between the Game Config's shortest and longest.</summary>
+        public int RandomBookLength()
+        {
+            int lo = Mathf.Max(1, Mathf.Min(config.minBookLetters, config.maxBookLetters));
+            int hi = Mathf.Max(lo, Mathf.Max(config.minBookLetters, config.maxBookLetters));
+            return Mathf.Clamp(Mathf.FloorToInt(UnityEngine.Random.Range(lo, hi + 1f)), lo, hi);
+        }
 
         // ---------- what the player can buy ----------
 
@@ -181,10 +191,10 @@ namespace Babel
         public void NotifyBookWritten()
         {
             State.booksWritten++;
-            if (State.booksWritten == 1) Say("Your first book: " + config.pagesPerBook + " pages of nonsense. Press E to pick it up, then carry it to a shelf.");
+            if (State.booksWritten == 1) Say("Your first book of nonsense is done. Press Esc to stand up, E to pick it up, then carry it to a shelf.");
         }
 
-        public void NotifyBooksShelved(int n)
+        public void NotifyBooksShelved(int n, ShelfBay bay = null)
         {
             if (n <= 0) return;
             State.booksShelved += n;
@@ -192,6 +202,19 @@ namespace Babel
             State.coins += gain;
             State.lifetimeCoins += gain;
             if (State.booksShelved == n) Say("Shelved. Every book on a shelf earns coins: spend them in the hiring room.");
+            // The shelf just got its last book: bonus.
+            if (bay != null && bay.Count >= bay.Capacity && bay.Count - n < bay.Capacity)
+            {
+                double bonus = bay.Capacity * BookValue * config.fullShelfBonus;
+                if (bonus > 0)
+                {
+                    State.coins += bonus;
+                    State.lifetimeCoins += bonus;
+                    State.fullShelves++;
+                    Say("Shelf full! +" + DebugHud.Fmt(bonus) + " bonus coins.");
+                    if (ShelfFilled != null) ShelfFilled(bay, bonus);
+                }
+            }
             CheckFloorComplete();
         }
 
@@ -281,7 +304,8 @@ namespace Babel
             if (!loaded) return;
             State.deskProgress.Clear();
             State.deskPiles.Clear();
-            foreach (var d in desks) { State.deskProgress.Add(d.Progress); State.deskPiles.Add(d.Pile); }
+            State.deskBookLengths.Clear();
+            foreach (var d in desks) { State.deskProgress.Add(d.Progress); State.deskPiles.Add(d.Pile); State.deskBookLengths.Add(d.BookLength); }
             State.shelfCounts.Clear();
             foreach (var s in shelves) State.shelfCounts.Add(s.Count);
             int inTransit = 0;
@@ -310,7 +334,8 @@ namespace Babel
             {
                 float progress = i < State.deskProgress.Count ? State.deskProgress[i] : 0f;
                 int pile = i < State.deskPiles.Count ? State.deskPiles[i] : 0;
-                desks[i].Restore(progress, pile);
+                int length = i < State.deskBookLengths.Count ? State.deskBookLengths[i] : 0;
+                desks[i].Restore(progress, pile, length);
             }
             for (int i = 0; i < shelves.Count; i++)
                 shelves[i].Restore(i < State.shelfCounts.Count ? State.shelfCounts[i] : 0);
@@ -338,7 +363,7 @@ namespace Babel
 
             if (PlayerInteractor.Instance != null) PlayerInteractor.Instance.SetCarrying(State.playerCarrying);
             if (State.booksShelved == 0 && State.booksWritten == 0)
-                Say("Sit at your desk (E) and type on your keyboard to write. " + config.pagesPerBook + " pages make a book.");
+                Say("Sit at your desk (E) and type on your keyboard: every key writes a letter. When the book is long enough, it is done.");
         }
 
         /// <summary>Deletes the save and starts again from nothing, without reloading the scene.</summary>

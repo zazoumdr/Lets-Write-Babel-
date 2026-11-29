@@ -30,7 +30,9 @@ La liste complète des modèles à faire, avec tailles et priorités, est dans l
 
 ZQSD / WASD ou flèches pour marcher, Maj pour courir, souris pour regarder, E pour utiliser, Échap pour le menu pause.
 
-**Écrire** : à ton bureau, E pour t'asseoir. La caméra se penche sur la feuille et chaque lettre que tu tapes au clavier écrit dans le livre (Game Config > Pages Per Keystroke, 4 pages par touche au départ). Seuls les lettres, l'espace, la virgule et le point comptent : à Babel on n'efface rien. Échap pour te lever, puis E pour prendre les livres finis.
+**Écrire** : à ton bureau, E pour t'asseoir. La caméra se penche sur la feuille et chaque touche du clavier écrit une lettre dans le livre (Échap mis à part). Une touche qui n'a pas de lettre, comme Entrée, Retour arrière ou un chiffre, écrit un signe au hasard : à Babel on n'efface rien. Chaque livre a une longueur tirée au hasard, entre 120 et 360 lettres (Game Config > Min / Max Book Letters). Échap pour te lever, puis E pour prendre les livres finis.
+
+**Bonus d'étagère** : quand une bibliothèque reçoit son dernier livre, tu gagnes en plus la moitié de ce que ses livres ont rapporté (Game Config > Full Shelf Bonus).
 
 **Déplacements du personnel** : au lancement, le Game Manager construit la zone où l'on peut marcher à partir des colliders de la scène (composant Runtime NavMesh). Écrivains et bibliothécaires contournent ainsi les box, les bureaux et les murs. Un meuble sans collider est traversé : garde un collider sur tes modèles.
 
