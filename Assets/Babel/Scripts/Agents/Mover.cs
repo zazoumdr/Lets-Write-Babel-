@@ -6,8 +6,8 @@ namespace Babel
 {
     /// <summary>
     /// Walks a character to a destination. Added automatically to hired staff.
-    /// Uses Unity's NavMesh when one is baked (AI Navigation package + NavMeshSurface),
-    /// otherwise walks straight lines and steps around the pillar set on the Game Manager.
+    /// Uses the NavMesh built at start (Runtime NavMesh) or one you baked yourself, so it walks around furniture.
+    /// Without any NavMesh it falls back to straight lines that only step around the pillar.
     /// </summary>
     public class Mover : MonoBehaviour
     {
@@ -26,38 +26,59 @@ namespace Babel
         {
             get
             {
-                if (UsesNavMesh) return hasDestination && !agent.pathPending && agent.remainingDistance <= agent.stoppingDistance + 0.05f;
+                if (UsesNavMesh) return hasDestination && !agent.pathPending && agent.remainingDistance <= agent.stoppingDistance + 0.15f;
                 return path.Count == 0;
             }
         }
 
-        void Awake()
+        void Awake() { TryUseNavMesh(); }
+
+        /// <summary>Hooks a NavMeshAgent up once a NavMesh exists under the character (it may be built after this one appears).</summary>
+        void TryUseNavMesh()
         {
+            if (agent != null) return;
+            int type = RuntimeNavMesh.AgentTypeId >= 0 ? RuntimeNavMesh.AgentTypeId : 0;
             NavMeshHit hit;
-            if (NavMesh.SamplePosition(transform.position, out hit, 1.5f, NavMesh.AllAreas))
+            if (NavMesh.SamplePosition(transform.position, out hit, 2f, Filter(type)))
             {
                 agent = GetComponent<NavMeshAgent>();
-                if (agent == null)
-                {
-                    agent = gameObject.AddComponent<NavMeshAgent>();
-                    agent.radius = 0.3f;
-                    agent.height = 1.6f;
-                    agent.stoppingDistance = 0.1f;
-                    agent.angularSpeed = 720f;
-                    agent.acceleration = 20f;
-                }
+                if (agent == null) agent = gameObject.AddComponent<NavMeshAgent>();
+                agent.agentTypeID = type;
+                agent.radius = 0.3f;
+                agent.height = 1.6f;
+                agent.stoppingDistance = 0.05f;
+                agent.angularSpeed = 720f;
+                agent.acceleration = 20f;
+                agent.autoBraking = true;
                 agent.Warp(hit.position);
             }
+        }
+
+        static NavMeshQueryFilter Filter(int type)
+        {
+            var f = new NavMeshQueryFilter();
+            f.agentTypeID = type;
+            f.areaMask = NavMesh.AllAreas;
+            return f;
+        }
+
+        /// <summary>The closest walkable point to `p` (or `p` itself when there is none nearby).</summary>
+        Vector3 OnMesh(Vector3 p)
+        {
+            NavMeshHit hit;
+            return NavMesh.SamplePosition(p, out hit, 2f, Filter(agent.agentTypeID)) ? hit.position : p;
         }
 
         /// <summary>Walk to `destination`, passing through `via` first when given.</summary>
         public void MoveTo(Vector3 destination, Vector3? via = null)
         {
+            TryUseNavMesh();
             hasDestination = true;
             if (UsesNavMesh)
             {
                 agent.speed = speed;
-                agent.SetDestination(destination);
+                agent.isStopped = false;
+                agent.SetDestination(OnMesh(destination));
                 return;
             }
             path.Clear();
@@ -70,13 +91,14 @@ namespace Babel
         {
             path.Clear();
             hasDestination = false;
-            if (UsesNavMesh) agent.ResetPath();
+            if (UsesNavMesh) { agent.ResetPath(); agent.isStopped = true; }
         }
 
         /// <summary>Teleports without walking (used when loading a save).</summary>
         public void Place(Vector3 position)
         {
             path.Clear();
+            TryUseNavMesh();
             if (UsesNavMesh) agent.Warp(position);
             else transform.position = position;
         }

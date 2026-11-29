@@ -28,6 +28,9 @@ namespace Babel
         [Tooltip("Gravité, en m/s² (négatif = vers le bas).")]
         public float gravity = -20f;
 
+        /// <summary>True while the player is sitting: no walking, no looking around.</summary>
+        public bool Locked { get; set; }
+
         CharacterController controller;
         float pitch;
         float verticalSpeed;
@@ -35,6 +38,13 @@ namespace Babel
         void Awake() { controller = GetComponent<CharacterController>(); }
 
         void Start() { SetCursorLocked(true); }
+
+        /// <summary>Points the camera up (negative) or down (positive), in degrees.</summary>
+        public void SetPitch(float degrees)
+        {
+            pitch = Mathf.Clamp(degrees, -maxLookAngle, maxLookAngle);
+            if (cameraPivot != null) cameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+        }
 
         public static void SetCursorLocked(bool locked)
         {
@@ -44,7 +54,7 @@ namespace Babel
 
         void Update()
         {
-            if (InputShim.UIOpen) return;
+            if (InputShim.UIOpen || Locked) return;
 
             if (Cursor.lockState != CursorLockMode.Locked)
             {
