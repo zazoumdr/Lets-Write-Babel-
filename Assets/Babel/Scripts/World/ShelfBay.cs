@@ -20,7 +20,7 @@ namespace Babel
         public Transform approach;
 
         [Header("Remplissage visible")]
-        [Tooltip("Un objet par planche. Chacun s'allonge depuis la gauche pour montrer le remplissage. Clic droit > « Générer un meuble provisoire » pour en créer.")]
+        [Tooltip("Un objet par planche. Sans enfant, il s'allonge depuis la gauche pour montrer le remplissage. Avec des enfants (des groupes de livres), ils apparaissent un par un, de gauche à droite. Clic droit > « Générer un meuble provisoire » pour en créer.")]
         public Transform[] rowFills = new Transform[0];
         [Tooltip("Longueur d'une rangée pleine, dans l'échelle locale des objets de rangée.")]
         [Min(0.01f)] public float rowWidth = 1.8f;
@@ -86,6 +86,14 @@ namespace Babel
                 if (rowFills[r] == null) continue;
                 float f = Mathf.Clamp01((Count - r * perRow) / perRow);
                 var t = rowFills[r];
+                if (t.childCount > 0)
+                {
+                    // Groups of books: show as many as the row is full, from the left.
+                    t.gameObject.SetActive(true);
+                    int shown = f <= 0f ? 0 : Mathf.Clamp(Mathf.CeilToInt(f * t.childCount - 0.001f), 1, t.childCount);
+                    for (int i = 0; i < t.childCount; i++) t.GetChild(i).gameObject.SetActive(i < shown);
+                    continue;
+                }
                 t.gameObject.SetActive(f > 0f);
                 var s = t.localScale;
                 s.x = Mathf.Max(0.001f, rowWidth * f);

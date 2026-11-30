@@ -15,6 +15,64 @@ namespace Babel
         /// <summary>Set by the editor menu so that materials made outside Play mode are saved as assets.</summary>
         public static Func<Material, Color, Material> MaterialFactory;
 
+        /// <summary>Set by the style menus: returns the textured material for a surface key ("babel_wood", "office_fabric"...).
+        /// Null, or a key it does not know, falls back to a plain colour.</summary>
+        public static Func<string, Material> SurfaceFactory;
+
+        /// <summary>Set by the style menus so that meshes merged outside Play mode are saved as assets.</summary>
+        public static Func<Mesh, Mesh> MeshFactory;
+
+        /// <summary>The textured material for `key` when one is available, otherwise a plain `fallback` colour.</summary>
+        public static Material Surface(string key, Color fallback)
+        {
+            var m = SurfaceFactory != null ? SurfaceFactory(key) : null;
+            return m != null ? m : Mat(fallback);
+        }
+
+        /// <summary>
+        /// Merges every mesh under `parent` into one mesh on `parent` (one sub-mesh per material) and removes the children.
+        /// Hundreds of small boxes (book spines, keys) then cost one object each.
+        /// </summary>
+        public static void Combine(GameObject parent)
+        {
+            var groups = new Dictionary<Material, List<CombineInstance>>();
+            var order = new List<Material>();
+            Matrix4x4 toLocal = parent.transform.worldToLocalMatrix;
+            foreach (var mf in parent.GetComponentsInChildren<MeshFilter>())
+            {
+                if (mf.gameObject == parent || mf.sharedMesh == null) continue;
+                var r = mf.GetComponent<MeshRenderer>();
+                if (r == null || r.sharedMaterial == null) continue;
+                List<CombineInstance> list;
+                if (!groups.TryGetValue(r.sharedMaterial, out list)) { list = new List<CombineInstance>(); groups[r.sharedMaterial] = list; order.Add(r.sharedMaterial); }
+                var ci = new CombineInstance();
+                ci.mesh = mf.sharedMesh;
+                ci.transform = toLocal * mf.transform.localToWorldMatrix;
+                list.Add(ci);
+            }
+            if (order.Count == 0) return;
+            var parts = new CombineInstance[order.Count];
+            for (int i = 0; i < order.Count; i++)
+            {
+                var part = new Mesh();
+                part.CombineMeshes(groups[order[i]].ToArray(), true, true);
+                parts[i] = new CombineInstance { mesh = part, transform = Matrix4x4.identity };
+            }
+            var mesh = new Mesh();
+            mesh.name = parent.name;
+            mesh.CombineMeshes(parts, false, false);
+            mesh.RecalculateBounds();
+            foreach (var p in parts) Kill(p.mesh);
+            if (MeshFactory != null) mesh = MeshFactory(mesh);
+            for (int i = parent.transform.childCount - 1; i >= 0; i--) Kill(parent.transform.GetChild(i).gameObject);
+            var filter = parent.GetComponent<MeshFilter>();
+            if (filter == null) filter = parent.AddComponent<MeshFilter>();
+            filter.sharedMesh = mesh;
+            var renderer = parent.GetComponent<MeshRenderer>();
+            if (renderer == null) renderer = parent.AddComponent<MeshRenderer>();
+            renderer.sharedMaterials = order.ToArray();
+        }
+
         /// <summary>Turns every colour into a shade of grey (used for the grey prefabs).</summary>
         public static bool Greyscale;
 

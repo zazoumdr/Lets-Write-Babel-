@@ -36,6 +36,16 @@ ZQSD / WASD ou flèches pour marcher, Maj pour courir, souris pour regarder, E p
 
 **Déplacements du personnel** : au lancement, le Game Manager construit la zone où l'on peut marcher à partir des colliders de la scène (composant Runtime NavMesh). Écrivains et bibliothécaires contournent ainsi les box, les bureaux et les murs. Un meuble sans collider est traversé : garde un collider sur tes modèles.
 
+## Les styles (meubles détaillés et papiers peints)
+
+Deux habillages de l'étage, en plus des prefabs gris :
+- **Babel classique** : bibliothèques en noyer avec moulures et livres reliés cuir à filets dorés, bureaux à pieds tournés avec sous-main en cuir vert, machine à écrire ancienne, lampe à huile en laiton, papier peint ocre à motif hexagonal, parquet sombre.
+- **Bureau (Stanley Parable)** : étagères en acier beige remplies de classeurs identiques bien alignés, bureaux en stratifié beige avec écran cathodique, chaises de bureau, cloisons en tissu bleu-gris, moquette en dalles, plafond en dalles acoustiques et néons à lumière froide.
+
+Menu **Babel > Styles**, puis le style voulu. Ça crée les prefabs du style (`Assets/Babel/Prefabs/Style_Babel` ou `Style_Bureau`) et une scène à part (`Scenes/Floor1_Babel` ou `Floor1_Bureau`). La scène grise et ses prefabs ne bougent pas. Les meubles gardent les mêmes tailles et les mêmes points (Seat, Approach, Pile) : tu peux toujours remplacer leur contenu par tes modèles.
+
+Les textures sont dans `Assets/Babel/Art/Textures` et se répètent sans raccord. Le shader **Babel/World Tiled** les pose à l'échelle du monde : un mur étiré ne déforme pas le motif. Dans le matériau, **Tile Size** règle la taille d'un motif en mètres.
+
 ## Le menu Babel
 
 - **Créer les prefabs gris et la scène** : les 18 prefabs et la scène de l'étage 1.

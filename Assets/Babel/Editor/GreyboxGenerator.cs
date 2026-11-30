@@ -56,7 +56,7 @@ namespace Babel.EditorTools
             BuildScene();
         }
 
-        static void CreatePrefabs()
+        internal static void CreatePrefabs()
         {
             EnsureFolder(PrefabFolder);
             EnsureFolder(MaterialsFolder);
