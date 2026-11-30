@@ -138,20 +138,24 @@ namespace Babel
         public void BuildPlaceholder(float width, float height, float depth, int boards, int colorSeed)
         {
             var wood = new Color(0.30f, 0.17f, 0.10f);
-            Visuals.Box("Back", transform, new Vector3(0f, height * 0.5f, -depth * 0.45f), new Vector3(width, height, 0.06f), wood * 0.8f);
-            Visuals.Box("SideL", transform, new Vector3(-width * 0.5f, height * 0.5f, 0f), new Vector3(0.06f, height, depth), wood);
-            Visuals.Box("SideR", transform, new Vector3(width * 0.5f, height * 0.5f, 0f), new Vector3(0.06f, height, depth), wood);
+            // The frame (back, sides, boards) is merged into one mesh shared by every bookcase of the same size.
+            var frame = new GameObject("Frame").transform;
+            frame.SetParent(transform, false);
+            Visuals.Box("Back", frame, new Vector3(0f, height * 0.5f, -depth * 0.45f), new Vector3(width, height, 0.06f), wood * 0.8f, false);
+            Visuals.Box("SideL", frame, new Vector3(-width * 0.5f, height * 0.5f, 0f), new Vector3(0.06f, height, depth), wood, false);
+            Visuals.Box("SideR", frame, new Vector3(width * 0.5f, height * 0.5f, 0f), new Vector3(0.06f, height, depth), wood, false);
             rowWidth = width - 0.12f;
             rowFills = new Transform[boards];
             float gap = height / boards;
             for (int i = 0; i < boards; i++)
             {
                 float y = i * gap + 0.04f;
-                Visuals.Box("Board" + i, transform, new Vector3(0f, y, 0f), new Vector3(width, 0.05f, depth), wood);
+                Visuals.Box("Board" + i, frame, new Vector3(0f, y, 0f), new Vector3(width, 0.05f, depth), wood, false);
                 var fill = Visuals.Box("Books" + i, transform, new Vector3(0f, y + gap * 0.38f, 0f), new Vector3(rowWidth, gap * 0.7f, depth * 0.75f),
                     Visuals.Leather[(colorSeed + i * 3) % Visuals.Leather.Length], false);
                 rowFills[i] = fill.transform;
             }
+            Visuals.CombineShared(frame.gameObject, "bookcase frame " + width + "x" + height + "x" + depth + "x" + boards);
             // One collider over the whole bookcase so it is easy to aim at.
             var col = gameObject.GetComponent<BoxCollider>();
             if (col == null) col = gameObject.AddComponent<BoxCollider>();

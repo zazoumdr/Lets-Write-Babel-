@@ -270,7 +270,7 @@ namespace Babel
                 UpgradeRoom(root);
                 LivingHall(root);
                 Lighting(root);
-                OtherRooms(root, game);
+                ConfigureWalkableAreas(game);
                 var player = Player(new Vector3(0f, 0.05f, -12.4f));
                 return new[] { game, root.gameObject, player };
             }

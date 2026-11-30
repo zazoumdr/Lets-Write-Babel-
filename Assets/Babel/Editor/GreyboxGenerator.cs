@@ -18,6 +18,8 @@ namespace Babel.EditorTools
         public const string MaterialsFolder = "Assets/Babel/Generated/Materials";
         public const string SceneFolder = "Assets/Babel/Scenes";
         public const string ScenePath = SceneFolder + "/Floor1_Greybox.unity";
+        public const string RoomSceneFolder = SceneFolder + "/Rooms";
+        public const string MeshFolder = "Assets/Babel/Generated/Meshes";
 
         // The first time the project opens, offer to create everything.
         static GreyboxGenerator()
@@ -63,6 +65,8 @@ namespace Babel.EditorTools
             Visuals.Greyscale = true;
             Visuals.ClearCache();
             Visuals.MaterialFactory = SaveMaterial;
+            EnsureFolder(MeshFolder);
+            Visuals.MeshFactory = SaveMesh;
             try
             {
                 foreach (var piece in Floor1Builder.Pieces)
@@ -76,6 +80,7 @@ namespace Babel.EditorTools
             finally
             {
                 Visuals.MaterialFactory = null;
+                Visuals.MeshFactory = null;
                 Visuals.Greyscale = false;
                 Visuals.ClearCache();
             }
@@ -108,8 +113,66 @@ namespace Babel.EditorTools
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
+            BuildRoomScenes();
+            AddToBuild(ScenePath);
+            EditorSceneManager.OpenScene(ScenePath);
             Selection.activeObject = AssetDatabase.LoadAssetAtPath<Object>(PrefabFolder);
             Debug.Log("Babel : scène créée (" + ScenePath + "). Appuie sur Play pour jouer.");
+        }
+
+        /// <summary>
+        /// One scene per room after the main one (Assets/Babel/Scenes/Rooms/Room_municipal...), added to the build:
+        /// the game loads each one only when its passage opens. Open a room scene to rework that room by hand.
+        /// </summary>
+        [MenuItem("Babel/Recréer les scènes des salles", false, 3)]
+        public static void RebuildRoomScenesMenu()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            var current = EditorSceneManager.GetActiveScene().path;
+            BuildRoomScenes();
+            if (!string.IsNullOrEmpty(current)) EditorSceneManager.OpenScene(current);
+        }
+
+        public static void BuildRoomScenes()
+        {
+            if (!AssetDatabase.IsValidFolder(PrefabFolder)) CreatePrefabs();
+            EnsureFolder(RoomSceneFolder);
+            EnsureFolder(MaterialsFolder);
+            foreach (var id in Floor1Builder.RoomIds)
+            {
+                var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                Visuals.Greyscale = true;
+                Visuals.ClearCache();
+                Visuals.MaterialFactory = SaveMaterial;
+                try { Floor1Builder.BuildRoom(id, InstantiatePiece); }
+                finally
+                {
+                    Visuals.MaterialFactory = null;
+                    Visuals.Greyscale = false;
+                    Visuals.ClearCache();
+                }
+                string path = RoomSceneFolder + "/Room_" + id + ".unity";
+                EditorSceneManager.SaveScene(scene, path);
+                AddToBuild(path);
+            }
+            AssetDatabase.SaveAssets();
+            Debug.Log("Babel : scènes des salles créées dans " + RoomSceneFolder + " et ajoutées au build.");
+        }
+
+        /// <summary>Adds a scene to File > Build Profiles (Build Settings) if it isn't there, so the game can load it.</summary>
+        public static void AddToBuild(string path)
+        {
+            var list = new System.Collections.Generic.List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+            foreach (var s in list) if (s.path == path) return;
+            list.Add(new EditorBuildSettingsScene(path, true));
+            EditorBuildSettings.scenes = list.ToArray();
+        }
+
+        static Mesh SaveMesh(Mesh mesh)
+        {
+            string path = AssetDatabase.GenerateUniqueAssetPath(MeshFolder + "/" + mesh.name + ".asset");
+            AssetDatabase.CreateAsset(mesh, path);
+            return mesh;
         }
 
         static GameObject InstantiatePiece(string name)

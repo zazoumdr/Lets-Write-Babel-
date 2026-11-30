@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Babel
 {
@@ -166,6 +167,7 @@ namespace Babel
             if (State.coins < cost) { Say("Not enough coins."); return false; }
             State.coins -= cost;
             State.writers++;
+            State.writerDesks.Add(desk.saveIndex);
             SpawnWriter(desk, true);
             Say("A monkey takes a seat at a typewriter.");
             return true;
@@ -329,7 +331,18 @@ namespace Babel
 
         // ---------- rooms, passages, items ----------
 
-        public Room RoomOf(Component c) { return c != null ? c.GetComponentInParent<Room>() : null; }
+        readonly Dictionary<Component, Room> roomOf = new Dictionary<Component, Room>();
+
+        /// <summary>The room a desk, bookcase or passage belongs to (remembered: it is asked thousands of times).</summary>
+        public Room RoomOf(Component c)
+        {
+            if (c == null) return null;
+            Room r;
+            if (roomOf.TryGetValue(c, out r)) return r;
+            r = c.GetComponentInParent<Room>();
+            roomOf[c] = r;
+            return r;
+        }
         public static int ZoneOf(Room r) { return r != null ? r.zone : 0; }
         public Room FindRoom(string id) { foreach (var r in rooms) if (r.roomId == id) return r; return null; }
         Room ZoneRoom(int zone) { foreach (var r in rooms) if (r.zone == zone && (r.staffSpawn != null || r.restPoint != null)) return r; return null; }
@@ -359,12 +372,131 @@ namespace Babel
 
         public bool IsPassageOpen(string id) { return State.passagesOpen.Contains(id); }
 
+        // ---------- saving by number ----------
+
+        void StoreDesk(Desk d)
+        {
+            int i = State.deskIds.IndexOf(d.saveIndex);
+            if (i < 0) { State.deskIds.Add(d.saveIndex); State.deskProgress.Add(0f); State.deskPiles.Add(0); State.deskBookLengths.Add(0); i = State.deskIds.Count - 1; }
+            while (State.deskProgress.Count <= i) State.deskProgress.Add(0f);
+            while (State.deskPiles.Count <= i) State.deskPiles.Add(0);
+            while (State.deskBookLengths.Count <= i) State.deskBookLengths.Add(0);
+            State.deskProgress[i] = d.Progress;
+            State.deskPiles[i] = d.Pile;
+            State.deskBookLengths[i] = d.BookLength;
+        }
+
+        void RestoreDesk(Desk d)
+        {
+            int i = State.deskIds.IndexOf(d.saveIndex);
+            if (i < 0) { d.Restore(0f, 0); return; }
+            d.Restore(i < State.deskProgress.Count ? State.deskProgress[i] : 0f, i < State.deskPiles.Count ? State.deskPiles[i] : 0,
+                i < State.deskBookLengths.Count ? State.deskBookLengths[i] : 0);
+        }
+
+        // Where each shelf number sits in the saved lists (rebuilt when the lists are replaced by a load).
+        readonly Dictionary<int, int> shelfSlot = new Dictionary<int, int>();
+        List<int> shelfSlotSource;
+
+        int ShelfSlot(int id)
+        {
+            if (shelfSlotSource != State.shelfIds || shelfSlot.Count != State.shelfIds.Count)
+            {
+                shelfSlot.Clear();
+                for (int k = 0; k < State.shelfIds.Count; k++) shelfSlot[State.shelfIds[k]] = k;
+                shelfSlotSource = State.shelfIds;
+            }
+            int i;
+            return shelfSlot.TryGetValue(id, out i) ? i : -1;
+        }
+
+        void StoreShelf(ShelfBay s)
+        {
+            int i = ShelfSlot(s.saveIndex);
+            if (i < 0) { State.shelfIds.Add(s.saveIndex); State.shelfCounts.Add(0); i = State.shelfIds.Count - 1; shelfSlot[s.saveIndex] = i; }
+            while (State.shelfCounts.Count <= i) State.shelfCounts.Add(0);
+            State.shelfCounts[i] = s.Count;
+        }
+
+        int SavedShelf(int id)
+        {
+            int i = ShelfSlot(id);
+            return i >= 0 && i < State.shelfCounts.Count ? State.shelfCounts[i] : 0;
+        }
+
+        /// <summary>Seats the writers whose desk is loaded, and brings the bookkeepers of every loaded group of rooms.</summary>
+        void SpawnMissingStaff()
+        {
+            foreach (int id in State.writerDesks)
+            {
+                Desk d = null;
+                foreach (var x in desks) if (x.saveIndex == id) { d = x; break; }
+                if (d != null && d.Occupant == null) SpawnWriter(d, false);
+            }
+            var wanted = new Dictionary<int, int>();
+            foreach (int z in State.bookkeeperZones) wanted[z] = (wanted.ContainsKey(z) ? wanted[z] : 0) + 1;
+            foreach (var kv in wanted)
+            {
+                if (kv.Key != 0 && ZoneRoom(kv.Key) == null) continue;
+                int have = 0;
+                foreach (var b in bookkeepers) if (b != null && b.zone == kv.Key) have++;
+                for (; have < kv.Value; have++) SpawnBookkeeper(false, kv.Key);
+            }
+        }
+
+        // ---------- rooms are loaded when they open ----------
+
+        readonly HashSet<string> loadingRooms = new HashSet<string>();
+        readonly HashSet<string> requestedRooms = new HashSet<string>();
+
+        /// <summary>
+        /// Loads a room the first time it is opened: its own scene (Assets/Babel/Scenes/Rooms/Room_id, added to the build
+        /// by the Babel menu), or, without that scene, built from code. Locked rooms cost nothing.
+        /// </summary>
+        public void EnsureRoomLoaded(string roomId)
+        {
+            if (string.IsNullOrEmpty(roomId) || FindRoom(roomId) != null || loadingRooms.Contains(roomId) || requestedRooms.Contains(roomId)) return;
+            loadingRooms.Add(roomId);
+            requestedRooms.Add(roomId); // never load or build the same room twice
+            string scene = "Room_" + roomId;
+            if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(scene))
+            {
+                var op = SceneManager.LoadSceneAsync(scene, LoadSceneMode.Additive);
+                op.completed += _ =>
+                {
+                    loadingRooms.Remove(roomId);
+                    var loadedScene = SceneManager.GetSceneByName(scene);
+                    foreach (var root in loadedScene.GetRootGameObjects()) OnRoomLoaded(root);
+                };
+                return;
+            }
+            var built = Floor1Builder.BuildRoom(roomId);
+            loadingRooms.Remove(roomId);
+            if (built != null) OnRoomLoaded(built);
+        }
+
+        void OnRoomLoaded(GameObject root)
+        {
+            foreach (var r in root.GetComponentsInChildren<Room>(true)) if (!rooms.Contains(r)) { rooms.Add(r); r.CacheVisuals(); }
+            foreach (var d in root.GetComponentsInChildren<Desk>(true)) if (!desks.Contains(d)) { desks.Add(d); RestoreDesk(d); }
+            foreach (var s in root.GetComponentsInChildren<ShelfBay>(true)) if (!shelves.Contains(s)) { shelves.Add(s); s.Restore(SavedShelf(s.saveIndex)); }
+            var added = new List<Passage>();
+            foreach (var p in root.GetComponentsInChildren<Passage>(true)) if (!passages.Contains(p)) { passages.Add(p); added.Add(p); }
+            SpawnMissingStaff();
+            foreach (var r in root.GetComponentsInChildren<Room>(true)) CheckRoom(r, true);
+            foreach (var p in passages.ToArray()) p.Refresh(true);
+            var nav = FindAnyObjectByType<RuntimeNavMesh>();
+            if (nav != null && Application.isPlaying) nav.Rebuild();
+            visibilityTimer = 0f;
+        }
+
         /// <summary>Opens a passage: the narrator speaks (unless silent), the door goes, the staff can walk through.</summary>
         public void OpenPassage(Passage p, bool silent)
         {
             if (p == null) return;
             if (!State.passagesOpen.Contains(p.passageId)) State.passagesOpen.Add(p.passageId);
             p.ApplyVisual();
+            EnsureRoomLoaded(p.leadsTo);
             if (!silent) Narrator.Speak(p.narratorOnOpen, p.narratorClip);
             var nav = FindAnyObjectByType<RuntimeNavMesh>();
             if (nav != null && Application.isPlaying && !silent) nav.Rebuild();
@@ -384,7 +516,7 @@ namespace Babel
             if (!silent) Narrator.Speak(room.narratorOnComplete, room.narratorClip);
             if (RoomCompleted != null) RoomCompleted(room);
             if (room.startsUnlocked && FloorCompleted != null) FloorCompleted();
-            foreach (var p in passages) p.Refresh(silent);
+            foreach (var p in passages.ToArray()) p.Refresh(silent);
             if (!silent) Save();
         }
 
@@ -445,12 +577,8 @@ namespace Babel
         public void Save()
         {
             if (!loaded) return;
-            State.deskProgress.Clear();
-            State.deskPiles.Clear();
-            State.deskBookLengths.Clear();
-            foreach (var d in desks) { State.deskProgress.Add(d.Progress); State.deskPiles.Add(d.Pile); State.deskBookLengths.Add(d.BookLength); }
-            State.shelfCounts.Clear();
-            foreach (var s in shelves) State.shelfCounts.Add(s.Count);
+            foreach (var d in desks) StoreDesk(d);
+            foreach (var s in shelves) StoreShelf(s);
             int inTransit = 0;
             foreach (var b in bookkeepers) inTransit += b.Carrying;
             State.booksInTransit = inTransit;
@@ -472,21 +600,19 @@ namespace Babel
                 catch (Exception e) { Debug.LogWarning("Babel: could not read the save, starting fresh: " + e.Message); }
             }
             FixUpgradeArray();
+            // Saves from before rooms were loaded on demand listed desks and shelves in order of their numbers.
+            if (State.deskIds.Count == 0) for (int i = 0; i < State.deskProgress.Count; i++) State.deskIds.Add(i);
+            if (State.shelfIds.Count == 0) for (int i = 0; i < State.shelfCounts.Count; i++) State.shelfIds.Add(i);
+            bool oldWriters = State.writerDesks.Count == 0 && State.writers > 0;
 
-            for (int i = 0; i < desks.Count; i++)
-            {
-                float progress = i < State.deskProgress.Count ? State.deskProgress[i] : 0f;
-                int pile = i < State.deskPiles.Count ? State.deskPiles[i] : 0;
-                int length = i < State.deskBookLengths.Count ? State.deskBookLengths[i] : 0;
-                desks[i].Restore(progress, pile, length);
-            }
-            for (int i = 0; i < shelves.Count; i++)
-                shelves[i].Restore(i < State.shelfCounts.Count ? State.shelfCounts[i] : 0);
+            foreach (var d in desks) RestoreDesk(d);
+            foreach (var s in shelves) s.Restore(SavedShelf(s.saveIndex));
 
             // Rooms already full and passages already open come back as they were, without the narrator.
+            // Open passages load the rooms behind them.
             if (State.floorComplete && FindRoom("main") != null && !State.roomsComplete.Contains("main")) State.roomsComplete.Add("main");
-            foreach (var r in rooms) CheckRoom(r, true);
-            foreach (var p in passages) p.Refresh(true);
+            foreach (var r in rooms.ToArray()) CheckRoom(r, true);
+            foreach (var p in passages.ToArray()) p.Refresh(true);
 
             // Books that were in a bookkeeper's arms go back on the player's desk.
             if (State.booksInTransit > 0 && desks.Count > 0)
@@ -497,18 +623,19 @@ namespace Babel
                 State.booksInTransit = 0;
             }
 
-            // Staff come back already at work.
-            int seated = 0;
-            for (int i = 0; i < State.writers; i++)
+            // Staff come back already at work (those of rooms not loaded yet come when their room loads).
+            if (oldWriters)
             {
-                Desk d = FreeWriterDesk();
-                if (d == null) break;
-                SpawnWriter(d, false);
-                seated++;
+                for (int i = 0; i < State.writers; i++)
+                {
+                    Desk d = FreeWriterDesk();
+                    if (d == null) break;
+                    State.writerDesks.Add(d.saveIndex);
+                }
+                State.writers = State.writerDesks.Count;
             }
-            State.writers = seated;
-            for (int i = 0; i < State.bookkeepers; i++) SpawnBookkeeper(false, i < State.bookkeeperZones.Count ? State.bookkeeperZones[i] : 0);
             while (State.bookkeeperZones.Count < State.bookkeepers) State.bookkeeperZones.Add(0);
+            SpawnMissingStaff();
 
             if (PlayerInteractor.Instance != null) PlayerInteractor.Instance.SetCarrying(State.playerCarrying);
             if (State.booksShelved == 0 && State.booksWritten == 0)
@@ -527,6 +654,7 @@ namespace Babel
             bookkeepers.Clear();
             State = new GameState();
             FixUpgradeArray();
+            foreach (var p in passages) p.ApplyVisual();
             foreach (var d in desks) { d.Occupant = null; d.Restore(0f, 0); }
             foreach (var s in shelves) s.Restore(0);
             if (PlayerInteractor.Instance != null) PlayerInteractor.Instance.SetCarrying(0);
@@ -551,7 +679,7 @@ namespace Babel
         public void FillAllShelves()
         {
             if (!Application.isPlaying) return;
-            foreach (var s in shelves) s.ShelveDirect(s.Free);
+            foreach (var s in shelves.ToArray()) s.ShelveDirect(s.Free); // fills the rooms loaded now; the next click fills those it opened
         }
 
         [ContextMenu("Sauvegarder maintenant")]

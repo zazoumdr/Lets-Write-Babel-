@@ -32,6 +32,12 @@ namespace Babel
         public int booksInTransit;
 
         /// <summary>Letters written in each desk's book in progress, and how long that book will be.</summary>
+        /// <summary>Save number (Desk.saveIndex) of each entry in the desk lists below; same for shelves.
+        /// Rooms are loaded only once they open, so entries are matched by number, not by position.</summary>
+        public List<int> deskIds = new List<int>();
+        public List<int> shelfIds = new List<int>();
+        /// <summary>The desk of each hired writer (Desk.saveIndex).</summary>
+        public List<int> writerDesks = new List<int>();
         public List<float> deskProgress = new List<float>();
         public List<int> deskBookLengths = new List<int>();
         public List<int> deskPiles = new List<int>();

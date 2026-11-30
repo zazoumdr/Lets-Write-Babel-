@@ -33,6 +33,32 @@ namespace Babel
         /// Merges every mesh under `parent` into one mesh on `parent` (one sub-mesh per material) and removes the children.
         /// Hundreds of small boxes (book spines, keys) then cost one object each.
         /// </summary>
+        static readonly Dictionary<string, KeyValuePair<Mesh, Material[]>> sharedMeshes = new Dictionary<string, KeyValuePair<Mesh, Material[]>>();
+
+        /// <summary>
+        /// Like Combine, but every call with the same key gets the very same mesh (built the first time):
+        /// identical pieces, such as the frames of hundreds of bookcases, then share one mesh and draw together.
+        /// </summary>
+        public static void CombineShared(GameObject parent, string key)
+        {
+            KeyValuePair<Mesh, Material[]> shared;
+            if (sharedMeshes.TryGetValue(key, out shared) && shared.Key != null)
+            {
+                for (int i = parent.transform.childCount - 1; i >= 0; i--) Kill(parent.transform.GetChild(i).gameObject);
+                var f = parent.GetComponent<MeshFilter>();
+                if (f == null) f = parent.AddComponent<MeshFilter>();
+                f.sharedMesh = shared.Key;
+                var r = parent.GetComponent<MeshRenderer>();
+                if (r == null) r = parent.AddComponent<MeshRenderer>();
+                r.sharedMaterials = shared.Value;
+                return;
+            }
+            Combine(parent);
+            var filter = parent.GetComponent<MeshFilter>();
+            var renderer = parent.GetComponent<MeshRenderer>();
+            if (filter != null && renderer != null) sharedMeshes[key] = new KeyValuePair<Mesh, Material[]>(filter.sharedMesh, renderer.sharedMaterials);
+        }
+
         public static void Combine(GameObject parent)
         {
             var groups = new Dictionary<Material, List<CombineInstance>>();
@@ -81,7 +107,7 @@ namespace Babel
         /// <summary>Model used for one book in piles. Set by the Game Manager (Book Prefab). Null = a box.</summary>
         public static GameObject BookPrefab;
 
-        public static void ClearCache() { cache.Clear(); }
+        public static void ClearCache() { cache.Clear(); sharedMeshes.Clear(); }
 
         static readonly Dictionary<Color, Material> cache = new Dictionary<Color, Material>();
         static Material baseMaterial;
@@ -117,6 +143,7 @@ namespace Babel
             }
             m = new Material(baseMaterial);
             m.color = c;
+            m.enableInstancing = true; // thousands of identical bookcases draw in a few calls
             if (MaterialFactory != null) m = MaterialFactory(m, c);
             cache[c] = m;
             return m;

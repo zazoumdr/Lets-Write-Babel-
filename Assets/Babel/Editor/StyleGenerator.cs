@@ -84,6 +84,12 @@ namespace Babel.EditorTools
 
                 EditorSceneManager.SaveScene(scene, scenePath);
                 AssetDatabase.SaveAssets();
+                GreyboxGenerator.AddToBuild(scenePath);
+                if (!System.IO.File.Exists(GreyboxGenerator.RoomSceneFolder + "/Room_municipal.unity"))
+                {
+                    GreyboxGenerator.BuildRoomScenes();
+                    EditorSceneManager.OpenScene(scenePath);
+                }
                 Debug.Log("Babel : style « " + name + " » créé. Prefabs dans " + prefabFolder + ", scène " + scenePath + ".");
             }
             finally

@@ -11,8 +11,8 @@ namespace Babel
     ///   Stone stairway     z 50 to 86, down 10 m
     ///   Belmont hold       y -10     72 x 72 m, 20 m high, 144 bookcases under tall stacks; filling it gives the portable ladder
     ///   Backrooms          y 8.2     120 x 120 m maze above everything, reached by the trapdoor in the main room's ceiling,
-    ///                                and to the west, down a corridor, the Hall: 100 x 60 m, 40 m high, bookcases along its walls
-    ///                                and a 40 x 16 m hole in the middle of the floor that drops into the dark
+    ///                                and to the west, down a corridor, the Atrium (after "Level 188"): 100 x 60 m, 10 levels of
+    ///                                galleries cut into small open rooms full of bookcases, around a 76 x 36 m void that drops into the dark
     /// The narrator opens each door when every bookcase of the room before it is full.
     /// Big rooms merge their walls and decoration into a few meshes (as in the load test); only the bookcases stay separate.
     /// </summary>
@@ -24,7 +24,8 @@ namespace Babel
         const float BelmontFloor = -10f;
         // The Hall, west of the maze (x -172 to -72, z -30 to 30), 40 m high, with its hole in the middle.
         const float HallX0 = -172f, HallX1 = -72f, HallHalfWidth = 30f, HallTall = 40f;
-        const float HoleHalfX = 20f, HoleHalfZ = 8f, PitDepth = 60f;
+        const float HoleHalfX = 38f, HoleHalfZ = 18f, PitDepth = 60f, LevelHeight = 4f;
+        const int Levels = 10;
         const float WellDoorZ = -13.5f;
         static float HallCenterX { get { return (HallX0 + HallX1) * 0.5f; } }
 
@@ -137,12 +138,33 @@ namespace Babel
 
         // ---------- the other rooms ----------
 
-        static void OtherRooms(Transform root, GameObject game)
-        {
-            MunicipalLibrary(root);
-            BelmontHold(root);
-            Backrooms(root);
+        /// <summary>The rooms after the main one, each loaded only when its passage opens.</summary>
+        public static readonly string[] RoomIds = { "municipal", "belmont", "backrooms" };
 
+        /// <summary>
+        /// Builds one room (and its corridor) under a new top object "Room_id". The Game Manager calls this when the room
+        /// opens and has no scene of its own; the editor uses it to make the scenes Assets/Babel/Scenes/Rooms/Room_id.
+        /// Desks and bookcases get save numbers of their own (municipal from 1000, Belmont 2000, backrooms 3000).
+        /// </summary>
+        public static GameObject BuildRoom(string roomId, System.Func<string, GameObject> pieceProvider = null)
+        {
+            int index = System.Array.IndexOf(RoomIds, roomId);
+            if (index < 0) return null;
+            provider = pieceProvider;
+            shelfIndex = deskIndex = 1000 * (index + 1);
+            try
+            {
+                var container = new GameObject("Room_" + roomId).transform;
+                if (roomId == "municipal") MunicipalLibrary(container);
+                else if (roomId == "belmont") BelmontHold(container);
+                else Backrooms(container);
+                return container.gameObject;
+            }
+            finally { provider = null; }
+        }
+
+        static void ConfigureWalkableAreas(GameObject game)
+        {
             // The walkable area: one for the rooms joined by corridors, one for the backrooms.
             var nav = game.GetComponent<RuntimeNavMesh>();
             if (nav == null) nav = game.AddComponent<RuntimeNavMesh>();
@@ -374,7 +396,7 @@ namespace Babel
         static void Backrooms(Transform root)
         {
             float y = BackroomsFloor, h = BackroomsHeight, half = BackroomsHalf, cell = BackroomsCell;
-            float wellTopY = y + HallTall + 1f;
+            float wellTopY = y + Levels * LevelHeight + 1f;
             float areaX0 = HallX0 - 1f;
             var room = NewRoom(root, "backrooms", "The backrooms", 1,
                 new Vector3((areaX0 + half) * 0.5f, (y - 0.2f + wellTopY) * 0.5f, 0f), new Vector3(half - areaX0, wellTopY - y + 0.2f, half * 2f));
@@ -423,7 +445,7 @@ namespace Babel
             int hj = Mathf.Clamp(Mathf.FloorToInt((HatchSpot.z + half) / cell), 1, n - 2);
             System.Func<int, int, bool> nearHatch = (i, j) => Mathf.Abs(i - hi) <= 1 && Mathf.Abs(j - hj) <= 1;
 
-            const int maxBookcases = 80;
+            const int maxBookcases = 240;
             int placed = 0;
             for (int i = 0; i < n; i++)
                 for (int j = 0; j < n; j++)
@@ -448,11 +470,11 @@ namespace Babel
                             normal = Vector3.forward;
                         }
                         SolidBox(look, solid, "Partition", center, size, YellowWall);
-                        // Bookcases against some of the walls, on one side or the other.
-                        if (placed < maxBookcases && rng.NextDouble() < 0.7)
+                        // Bookcases against most walls, often on both sides.
+                        var along = new Vector3(normal.z, 0f, normal.x);
+                        foreach (var side in new[] { normal, -normal })
                         {
-                            var along = new Vector3(normal.z, 0f, normal.x);
-                            var side = rng.NextDouble() < 0.5 ? normal : -normal;
+                            if (placed >= maxBookcases || rng.NextDouble() > 0.8) continue;
                             foreach (float off in new[] { -1.8f, 1.8f })
                             {
                                 if (placed >= maxBookcases) break;
@@ -495,99 +517,157 @@ namespace Babel
             Visuals.Combine(look.gameObject);
         }
 
-        // ---------- the Hall (in the backrooms) ----------
+        // ---------- the Atrium (in the backrooms) ----------
+
+        static readonly Color Concrete = new Color(0.60f, 0.58f, 0.53f);
+        static readonly Color SlabColor = new Color(0.47f, 0.45f, 0.41f);
+        static readonly Color CellWall = new Color(0.68f, 0.66f, 0.60f);
 
         /// <summary>
-        /// A huge rectangular room: 100 x 60 m, 40 m to the ceiling, lights high up, dark doorways out of reach,
-        /// bookcases all along the walls, and a 40 x 16 m hole in the middle of the floor that drops 60 m into the dark.
-        /// Fall in, and you wake up at the door (the narrator has something to say about it).
+        /// After "Level 188": a 100 x 60 m building, 10 levels of 4 m, its middle hollowed out into a 76 x 36 m void
+        /// that goes on down into the dark. Each level is a 12 m gallery around the void, cut into small rooms open
+        /// towards it, columns on the edge and no parapet. A stairwell in the west gallery climbs from level to level.
+        /// The ceiling is covered in light panels. Fall into the void, and you wake up at the door.
         /// </summary>
         static void Hall(Transform g, Transform look, Transform solid, Room room)
         {
-            float y0 = BackroomsFloor, hz = HallHalfWidth, x0 = HallX0, x1 = HallX1, H = HallTall;
+            float y0 = BackroomsFloor, hz = HallHalfWidth, x0 = HallX0, x1 = HallX1, H = Levels * LevelHeight;
             float cx = HallCenterX;
-            float hx0 = cx - HoleHalfX, hx1 = cx + HoleHalfX;
+            float vx0 = cx - HoleHalfX, vx1 = cx + HoleHalfX, vz = HoleHalfZ;   // the void
+            // The stairwell: two lanes against the west wall, from z -4 to 4.
+            float s0 = x0 + 0.2f, sMid = x0 + 2.6f, s1 = x0 + 5f, sz = 4f;
 
-            // Corridor from the maze (x -60) to the Hall (x -72).
+            // Corridor from the maze (x -60) to the Atrium (x -72).
             float c0 = x1, c1 = -BackroomsHalf;
             SolidBox(look, solid, "Corridor floor", new Vector3((c0 + c1) * 0.5f, y0 - 0.1f, WellDoorZ), new Vector3(c1 - c0, 0.2f, 2.7f), WetCarpet);
             SolidBox(look, solid, "Corridor wall S", new Vector3((c0 + c1) * 0.5f, y0 + 1.5f, WellDoorZ - 1.35f), new Vector3(c1 - c0, 3f, 0.3f), YellowWall);
             SolidBox(look, solid, "Corridor wall N", new Vector3((c0 + c1) * 0.5f, y0 + 1.5f, WellDoorZ + 1.35f), new Vector3(c1 - c0, 3f, 0.3f), YellowWall);
             Box(look, "Corridor ceiling", new Vector3((c0 + c1) * 0.5f, y0 + 3.05f, WellDoorZ), new Vector3(c1 - c0, 0.1f, 3f), OfficeTiles, false);
 
-            // The floor, in four pieces around the hole.
-            SolidBox(look, solid, "Hall floor W", new Vector3((x0 + hx0) * 0.5f, y0 - 0.1f, 0f), new Vector3(hx0 - x0, 0.2f, hz * 2f), WetCarpet);
-            SolidBox(look, solid, "Hall floor E", new Vector3((hx1 + x1) * 0.5f, y0 - 0.1f, 0f), new Vector3(x1 - hx1, 0.2f, hz * 2f), WetCarpet);
-            SolidBox(look, solid, "Hall floor N", new Vector3(cx, y0 - 0.1f, (HoleHalfZ + hz) * 0.5f), new Vector3(hx1 - hx0, 0.2f, hz - HoleHalfZ), WetCarpet);
-            SolidBox(look, solid, "Hall floor S", new Vector3(cx, y0 - 0.1f, -(HoleHalfZ + hz) * 0.5f), new Vector3(hx1 - hx0, 0.2f, hz - HoleHalfZ), WetCarpet);
-            // A worn strip of carpet along the edge of the hole, nothing else to stop you.
-            Box(look, "Edge", new Vector3(cx, y0 + 0.01f, HoleHalfZ + 0.4f), new Vector3(hx1 - hx0 + 1.6f, 0.02f, 0.8f), WetCarpet * 0.7f, false);
-            Box(look, "Edge", new Vector3(cx, y0 + 0.01f, -HoleHalfZ - 0.4f), new Vector3(hx1 - hx0 + 1.6f, 0.02f, 0.8f), WetCarpet * 0.7f, false);
-            Box(look, "Edge", new Vector3(hx0 - 0.4f, y0 + 0.01f, 0f), new Vector3(0.8f, 0.02f, HoleHalfZ * 2f), WetCarpet * 0.7f, false);
-            Box(look, "Edge", new Vector3(hx1 + 0.4f, y0 + 0.01f, 0f), new Vector3(0.8f, 0.02f, HoleHalfZ * 2f), WetCarpet * 0.7f, false);
-
-            // The hole: walls going down into the dark, a floor no light reaches.
-            float pitBottom = y0 - PitDepth, py = (pitBottom + y0) * 0.5f;
-            var pitColor = YellowWall * 0.5f;
-            SolidBox(look, solid, "Pit wall", new Vector3(hx0 - 0.15f, py, 0f), new Vector3(0.3f, PitDepth, HoleHalfZ * 2f), pitColor);
-            SolidBox(look, solid, "Pit wall", new Vector3(hx1 + 0.15f, py, 0f), new Vector3(0.3f, PitDepth, HoleHalfZ * 2f), pitColor);
-            SolidBox(look, solid, "Pit wall", new Vector3(cx, py, HoleHalfZ + 0.15f), new Vector3(HoleHalfX * 2f, PitDepth, 0.3f), pitColor);
-            SolidBox(look, solid, "Pit wall", new Vector3(cx, py, -HoleHalfZ - 0.15f), new Vector3(HoleHalfX * 2f, PitDepth, 0.3f), pitColor);
-            SolidBox(look, solid, "Pit floor", new Vector3(cx, pitBottom, 0f), new Vector3(HoleHalfX * 2f, 0.2f, HoleHalfZ * 2f), new Color(0.02f, 0.02f, 0.02f));
-
-            // Walls 40 m high; the east one opens onto the corridor.
+            // Outer walls, all the way up; the east one opens onto the corridor at the bottom level.
             float wy = y0 + H * 0.5f;
-            SolidBox(look, solid, "Hall wall W", new Vector3(x0, wy, 0f), new Vector3(0.4f, H, hz * 2f), YellowWall);
-            SolidBox(look, solid, "Hall wall N", new Vector3(cx, wy, hz), new Vector3(x1 - x0, H, 0.4f), YellowWall);
-            SolidBox(look, solid, "Hall wall S", new Vector3(cx, wy, -hz), new Vector3(x1 - x0, H, 0.4f), YellowWall);
-            SolidBox(look, solid, "Hall wall E south", new Vector3(x1, wy, (-hz + WellDoorZ - 1.2f) * 0.5f), new Vector3(0.4f, H, WellDoorZ - 1.2f + hz), YellowWall);
-            SolidBox(look, solid, "Hall wall E north", new Vector3(x1, wy, (hz + WellDoorZ + 1.2f) * 0.5f), new Vector3(0.4f, H, hz - WellDoorZ - 1.2f), YellowWall);
-            SolidBox(look, solid, "Hall wall E lintel", new Vector3(x1, (y0 + 2.6f + y0 + H) * 0.5f, WellDoorZ), new Vector3(0.4f, H - 2.6f, 2.4f), YellowWall);
-            Box(look, "Hall ceiling", new Vector3(cx, y0 + H + 0.05f, 0f), new Vector3(x1 - x0, 0.1f, hz * 2f), OfficeTiles, false);
+            SolidBox(look, solid, "Atrium wall W", new Vector3(x0, wy, 0f), new Vector3(0.4f, H, hz * 2f), Concrete);
+            SolidBox(look, solid, "Atrium wall N", new Vector3(cx, wy, hz), new Vector3(x1 - x0, H, 0.4f), Concrete);
+            SolidBox(look, solid, "Atrium wall S", new Vector3(cx, wy, -hz), new Vector3(x1 - x0, H, 0.4f), Concrete);
+            SolidBox(look, solid, "Atrium wall E south", new Vector3(x1, wy, (-hz + WellDoorZ - 1.2f) * 0.5f), new Vector3(0.4f, H, WellDoorZ - 1.2f + hz), Concrete);
+            SolidBox(look, solid, "Atrium wall E north", new Vector3(x1, wy, (hz + WellDoorZ + 1.2f) * 0.5f), new Vector3(0.4f, H, hz - WellDoorZ - 1.2f), Concrete);
+            SolidBox(look, solid, "Atrium wall E lintel", new Vector3(x1, (y0 + 2.6f + y0 + H) * 0.5f, WellDoorZ), new Vector3(0.4f, H - 2.6f, 2.4f), Concrete);
 
-            // Faint bands every 3 m up the walls, and dark doorways out of reach: the room seems made of stacked floors.
-            var band = YellowWall * 0.86f;
-            for (float by = 3f; by < H; by += 3f)
-            {
-                Box(look, "Band", new Vector3(cx, y0 + by, hz - 0.22f), new Vector3(x1 - x0, 0.12f, 0.04f), band, false);
-                Box(look, "Band", new Vector3(cx, y0 + by, -hz + 0.22f), new Vector3(x1 - x0, 0.12f, 0.04f), band, false);
-                Box(look, "Band", new Vector3(x0 + 0.22f, y0 + by, 0f), new Vector3(0.04f, 0.12f, hz * 2f), band, false);
-            }
-            var rng = new System.Random(2026);
-            for (int i = 0; i < 26; i++)
-            {
-                float dy = y0 + 3f * (2 + rng.Next(11)) + 0.12f;
-                int wall = rng.Next(3);
-                var dark = new Color(0.05f, 0.04f, 0.03f);
-                if (wall == 0) Box(look, "Doorway", new Vector3(x0 + 4f + (float)rng.NextDouble() * (x1 - x0 - 8f), dy + 1.1f, hz - 0.21f), new Vector3(1.1f, 2.2f, 0.03f), dark, false);
-                else if (wall == 1) Box(look, "Doorway", new Vector3(x0 + 4f + (float)rng.NextDouble() * (x1 - x0 - 8f), dy + 1.1f, -hz + 0.21f), new Vector3(1.1f, 2.2f, 0.03f), dark, false);
-                else Box(look, "Doorway", new Vector3(x0 + 0.21f, dy + 1.1f, -hz + 4f + (float)rng.NextDouble() * (hz * 2f - 8f)), new Vector3(0.03f, 2.2f, 1.1f), dark, false);
-            }
+            // The ceiling, covered in light panels.
+            Box(look, "Atrium ceiling", new Vector3(cx, y0 + H + 0.05f, 0f), new Vector3(x1 - x0, 0.1f, hz * 2f), OfficeTiles * 0.9f, false);
+            for (float px = x0 + 3f; px < x1; px += 4f)
+                for (float pz = -hz + 3f; pz < hz; pz += 4f)
+                    Box(look, "Light panel", new Vector3(px, y0 + H - 0.03f, pz), new Vector3(1.2f, 0.04f, 0.6f), new Color(1f, 0.99f, 0.93f), false);
 
-            // Bookcases all along the walls, every 3.2 m (none in front of the door).
-            for (float x = x0 + 2.5f; x <= x1 - 2.5f; x += 3.2f)
-            {
-                Bookcase(g, new Vector3(x, y0, hz - 0.45f), Vector3.back);
-                Bookcase(g, new Vector3(x, y0, -hz + 0.45f), Vector3.forward);
-            }
-            for (float z = -hz + 3.5f; z <= hz - 3.5f; z += 3.2f)
-            {
-                Bookcase(g, new Vector3(x0 + 0.45f, y0, z), Vector3.right);
-                if (Mathf.Abs(z - WellDoorZ) > 2.6f) Bookcase(g, new Vector3(x1 - 0.45f, y0, z), Vector3.left);
-            }
+            // The void goes on down: walls into the dark, a floor no light reaches.
+            float pitBottom = y0 - PitDepth, py = (pitBottom + y0) * 0.5f;
+            var pit = Concrete * 0.45f;
+            SolidBox(look, solid, "Pit wall", new Vector3(vx0 - 0.15f, py, 0f), new Vector3(0.3f, PitDepth, vz * 2f), pit);
+            SolidBox(look, solid, "Pit wall", new Vector3(vx1 + 0.15f, py, 0f), new Vector3(0.3f, PitDepth, vz * 2f), pit);
+            SolidBox(look, solid, "Pit wall", new Vector3(cx, py, vz + 0.15f), new Vector3(HoleHalfX * 2f, PitDepth, 0.3f), pit);
+            SolidBox(look, solid, "Pit wall", new Vector3(cx, py, -vz - 0.15f), new Vector3(HoleHalfX * 2f, PitDepth, 0.3f), pit);
+            SolidBox(look, solid, "Pit floor", new Vector3(cx, pitBottom, 0f), new Vector3(HoleHalfX * 2f, 0.2f, vz * 2f), new Color(0.02f, 0.02f, 0.02f));
 
-            // Big lights high up, and a few lower ones by the walls so the floor isn't pitch black.
+            // The stairwell walls, full height.
+            SolidBox(look, solid, "Stair divider", new Vector3(sMid, wy, 0f), new Vector3(0.2f, H, sz * 2f), Concrete);
+            SolidBox(look, solid, "Stair wall", new Vector3(s1 + 0.1f, wy, 0f), new Vector3(0.2f, H, sz * 2f), Concrete);
+
+            var lights = new List<Vector3>();
+            for (int L = 0; L < Levels; L++)
+            {
+                float ly = y0 + L * LevelHeight;
+                // The slab: a ring around the void (with the stairwell left open above the ground level).
+                SolidBox(look, solid, "Slab N", new Vector3(cx, ly - 0.15f, (vz + hz) * 0.5f), new Vector3(x1 - x0, 0.3f, hz - vz), SlabColor);
+                SolidBox(look, solid, "Slab S", new Vector3(cx, ly - 0.15f, -(vz + hz) * 0.5f), new Vector3(x1 - x0, 0.3f, hz - vz), SlabColor);
+                SolidBox(look, solid, "Slab E", new Vector3((vx1 + x1) * 0.5f, ly - 0.15f, 0f), new Vector3(x1 - vx1, 0.3f, vz * 2f), SlabColor);
+                if (L == 0) SolidBox(look, solid, "Slab W", new Vector3((x0 + vx0) * 0.5f, ly - 0.15f, 0f), new Vector3(vx0 - x0, 0.3f, vz * 2f), SlabColor);
+                else
+                {
+                    SolidBox(look, solid, "Slab W", new Vector3((s1 + vx0) * 0.5f, ly - 0.15f, 0f), new Vector3(vx0 - s1, 0.3f, vz * 2f), SlabColor);
+                    SolidBox(look, solid, "Slab W south", new Vector3((x0 + s1) * 0.5f, ly - 0.15f, -(sz + vz) * 0.5f), new Vector3(s1 - x0, 0.3f, vz - sz), SlabColor);
+                    SolidBox(look, solid, "Slab W north", new Vector3((x0 + s1) * 0.5f, ly - 0.15f, (sz + vz) * 0.5f), new Vector3(s1 - x0, 0.3f, vz - sz), SlabColor);
+                    // A rail across the lane whose ramp below starts here, so nobody steps into the gap.
+                    int below = L - 1;
+                    bool laneA = below % 2 == 0;
+                    float railX = laneA ? (s0 + sMid) * 0.5f : (sMid + s1) * 0.5f;
+                    float railZ = laneA ? -sz : sz;
+                    SolidBox(look, solid, "Stair rail", new Vector3(railX, ly + 0.55f, railZ), new Vector3(2.3f, 1.1f, 0.1f), Concrete * 0.8f);
+                }
+                // Columns on the edge of the void (no parapet: nothing between you and the drop).
+                for (float px = vx0; px <= vx1 + 0.01f; px += 7.6f)
+                {
+                    SolidBox(look, solid, "Column", new Vector3(px, ly + LevelHeight * 0.5f, vz + 0.6f), new Vector3(0.6f, LevelHeight, 0.6f), Concrete);
+                    SolidBox(look, solid, "Column", new Vector3(px, ly + LevelHeight * 0.5f, -vz - 0.6f), new Vector3(0.6f, LevelHeight, 0.6f), Concrete);
+                }
+                for (float pz = -vz + 7.2f; pz < vz; pz += 7.2f)
+                {
+                    SolidBox(look, solid, "Column", new Vector3(vx0 - 0.6f, ly + LevelHeight * 0.5f, pz), new Vector3(0.6f, LevelHeight, 0.6f), Concrete);
+                    SolidBox(look, solid, "Column", new Vector3(vx1 + 0.6f, ly + LevelHeight * 0.5f, pz), new Vector3(0.6f, LevelHeight, 0.6f), Concrete);
+                }
+
+                // Small rooms along the long galleries: walls from the outer wall to 2 m short of the edge,
+                // two bookcases at the back of each room and three along one of its walls.
+                float cellW = (vx1 - vx0) / 12f;
+                for (int c = 0; c <= 12; c++)
+                {
+                    float px = vx0 + c * cellW;
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        float zIn = side * (vz + 2f), zOut = side * hz;
+                        SolidBox(look, solid, "Room wall", new Vector3(px, ly + 1.85f, (zIn + zOut) * 0.5f), new Vector3(0.15f, 3.7f, Mathf.Abs(zOut - zIn)), CellWall);
+                        if (c == 12) continue;
+                        foreach (float off in new[] { -1.45f, 1.45f })
+                            Bookcase(g, new Vector3(px + cellW * 0.5f + off, ly, side * (hz - 0.45f)), new Vector3(0f, 0f, -side));
+                        for (int k = 0; k < 3; k++)
+                            Bookcase(g, new Vector3(px + 0.35f, ly, side * (hz - 1.8f - k * 2.1f)), Vector3.right);
+                    }
+                }
+                // The same small rooms along the east gallery (not where the corridor comes in at the bottom).
+                for (float pz = -vz; pz <= vz + 0.01f; pz += 6f)
+                {
+                    SolidBox(look, solid, "Room wall", new Vector3((vx1 + 2f + x1) * 0.5f, ly + 1.85f, pz), new Vector3(x1 - vx1 - 2f, 3.7f, 0.15f), CellWall);
+                    if (pz + 3f > vz) continue;
+                    foreach (float off in new[] { 1.55f, 4.45f })
+                        if (!(L == 0 && Mathf.Abs(pz + off - WellDoorZ) < 2.4f)) Bookcase(g, new Vector3(x1 - 0.45f, ly, pz + off), Vector3.left);
+                    for (int k = 0; k < 3; k++)
+                        Bookcase(g, new Vector3(x1 - 1.8f - k * 2.1f, ly, pz + 0.35f), Vector3.forward);
+                }
+                // Along the west wall, either side of the stairwell.
+                foreach (float wz in new[] { -16.5f, -13.5f, -10.5f, -7.5f, 7.5f, 10.5f, 13.5f, 16.5f })
+                    Bookcase(g, new Vector3(x0 + 0.45f, ly, wz), Vector3.right);
+                lights.Add(new Vector3(cx - 19f, ly + LevelHeight - 0.5f, hz - 6f));
+                lights.Add(new Vector3(cx + 19f, ly + LevelHeight - 0.5f, -hz + 6f));
+            }
+            // Ramps of the stairwell: lane A goes north on even levels, lane B south on odd ones.
+            for (int L = 0; L < Levels - 1; L++)
+            {
+                bool laneA = L % 2 == 0;
+                float lx = laneA ? (s0 + sMid) * 0.5f : (sMid + s1) * 0.5f;
+                float ya = y0 + L * LevelHeight, yb = ya + LevelHeight;
+                var from = new Vector3(lx, ya, laneA ? -sz : sz);
+                var to = new Vector3(lx, yb, laneA ? sz : -sz);
+                var dir = to - from;
+                var rot = Quaternion.LookRotation(dir.normalized, Vector3.up);
+                var center = (from + to) * 0.5f - rot * Vector3.up * 0.15f;
+                var size = new Vector3(2.2f, 0.3f, dir.magnitude);
+                var vis = Box(look, "Stair ramp", center, size, SlabColor, false);
+                vis.transform.rotation = rot;
+                var col = new GameObject("Stair ramp collider");
+                col.transform.SetParent(solid, false);
+                col.transform.position = center;
+                col.transform.rotation = rot;
+                col.AddComponent<BoxCollider>().size = size;
+            }
+            Lamps(g, lights, new Color(1f, 0.97f, 0.88f), 22f, 0.9f);
             var high = new List<Vector3>();
-            for (float x = x0 + 12f; x < x1; x += 25f)
-                foreach (float z in new[] { -18f, 0f, 18f })
-                    high.Add(new Vector3(x, y0 + H - 1f, z));
-            Lamps(g, high, new Color(1f, 0.96f, 0.80f), 48f, 1.2f);
+            for (float lx = vx0 + 10f; lx < vx1; lx += 19f) foreach (float lz in new[] { -9f, 9f }) high.Add(new Vector3(lx, y0 + H - 1f, lz));
+            Lamps(g, high, new Color(1f, 0.98f, 0.9f), 55f, 1.1f);
 
-            // Falling into the hole: back at the door.
+            // Falling into the void: back at the door.
             room.fallLimitY = y0 - 12f;
             room.fallRespawn = Point(g, "After a fall", new Vector3(x1 - 2.5f, y0 + 0.05f, WellDoorZ));
             room.fallRespawn.rotation = Quaternion.Euler(0f, -90f, 0f);
-            room.narratorOnFall = "The librarian stepped into the hole. There was a long fall, then nothing, then the familiar smell of wet carpet by the door. The backrooms, it seemed, were not finished with him.";
+            room.narratorOnFall = "The librarian leaned a little too far over the edge. There was a long fall, then nothing, then the familiar smell of wet carpet by the door. The backrooms, it seemed, were not finished with him.";
         }
     }
 }

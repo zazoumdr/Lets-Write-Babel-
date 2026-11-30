@@ -52,6 +52,7 @@ namespace Babel
         {
             if (kind == PassageKind.Door && !IsOpen && GM != null && GM.IsRoomComplete(requiredRoom)) GM.OpenPassage(this, silent);
             ApplyVisual();
+            if (IsOpen && kind != PassageKind.Climb && GM != null) GM.EnsureRoomLoaded(leadsTo);
         }
 
         public void ApplyVisual()
