@@ -7,7 +7,7 @@ namespace Babel
     /// The rooms after the main room. Each one is loaded only when its passage opens.
     ///   Main room          y 0       the old floor 1; its north door leads to the municipal library
     ///   Municipal library  EMPTY     a temporary floor and light, and the door to the Belmont library: build it yourself
-    ///   Belmont library    EMPTY     a temporary floor and light; filling it gives the portable ladder: build it yourself
+    ///   Belmont library    EMPTY     72 x 108 m, walls 12 m high, a temporary floor and light; filling it gives the portable ladder
     ///   Backrooms          y 8.2     the 120 x 120 m maze above everything, reached by the trapdoor in the main room's ceiling
     /// Build a room by hand in its scene (Assets/Babel/Scenes/Rooms/Room_id): everything under the object that has the
     /// Room component belongs to it. See "Construire une salle à la main" in the README.
@@ -205,7 +205,7 @@ namespace Babel
         {
             var temp = Group(g, "Temporaire (à remplacer)");
             Box(temp, "Sol provisoire", new Vector3(center.x, center.y - 0.1f, center.z), new Vector3(size.x, 0.2f, size.z), Lino);
-            Lamps(temp, new[] { center + Vector3.up * 5f }, new Color(1f, 0.95f, 0.85f), 40f, 1f);
+            Lamps(temp, new[] { center + Vector3.up * 9f }, new Color(1f, 0.95f, 0.85f), 60f, 1.2f);
         }
 
         static void MunicipalLibrary(Transform root)
@@ -226,11 +226,23 @@ namespace Babel
 
         static void BelmontHold(Transform root)
         {
-            var room = NewRoom(root, "belmont", "The Belmont library", 0, new Vector3(0f, -5f, 104f), new Vector3(73f, 13f, 108f));
+            var room = NewRoom(root, "belmont", "The Belmont library", 0, new Vector3(0f, 6f, 104f), new Vector3(73f, 13f, 109f));
             room.saveIndexBase = 2000;
             room.rewardItem = "ladder";
             room.narratorOnComplete = LineBelmontDone;
             TemporaryFloor(room.transform, new Vector3(0f, 0f, 104f), new Vector3(72f, 0f, 108f));
+
+            // Walls 12 m high around the 72 x 108 m floor (room for three bookcases stacked), an opening in the south wall
+            // where the municipal library's door is (2.4 m wide, 3 m high).
+            const float x0 = -36f, x1 = 36f, z0 = 50f, z1 = 158f, h = 12f, t = 0.3f, door = 1.2f, doorH = 3f;
+            var walls = Group(room.transform, "Murs (12 m)");
+            var stone = new Color(0.27f, 0.25f, 0.26f);
+            Box(walls, "Mur ouest", new Vector3(x0 - t * 0.5f, h * 0.5f, (z0 + z1) * 0.5f), new Vector3(t, h, z1 - z0 + 2f * t), stone);
+            Box(walls, "Mur est", new Vector3(x1 + t * 0.5f, h * 0.5f, (z0 + z1) * 0.5f), new Vector3(t, h, z1 - z0 + 2f * t), stone);
+            Box(walls, "Mur nord", new Vector3(0f, h * 0.5f, z1 + t * 0.5f), new Vector3(x1 - x0, h, t), stone);
+            Box(walls, "Mur sud (ouest de l'entrée)", new Vector3((x0 - door) * 0.5f, h * 0.5f, z0 - t * 0.5f), new Vector3(-door - x0, h, t), stone);
+            Box(walls, "Mur sud (est de l'entrée)", new Vector3((x1 + door) * 0.5f, h * 0.5f, z0 - t * 0.5f), new Vector3(x1 - door, h, t), stone);
+            Box(walls, "Mur sud (au-dessus de l'entrée)", new Vector3(0f, (doorH + h) * 0.5f, z0 - t * 0.5f), new Vector3(door * 2f, h - doorH, t), stone);
         }
 
         // ---------- the backrooms ----------

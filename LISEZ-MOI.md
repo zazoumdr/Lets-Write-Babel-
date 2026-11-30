@@ -44,7 +44,7 @@ Plus d'étages : des salles reliées par des couloirs et des passages, à des ha
 |---|---|---|---|---|
 | La salle principale | au sol | l'ancien étage 1 | 640 | dès le début |
 | La bibliothèque municipale | derrière la porte nord | **vide : à construire** (sol et lampe provisoires) | selon tes bibliothèques | la porte nord, ouverte par le narrateur quand la salle principale est pleine |
-| La bibliothèque des Belmont | après la municipale | **vide : à construire** (sol et lampe provisoires) | selon tes bibliothèques | la porte de la bibliothèque municipale, quand elle est pleine |
+| La bibliothèque des Belmont | après la municipale | **à construire** : 72 × 108 m, murs de 12 m avec l'entrée au sud (z = 50), sol et lampe provisoires | selon tes bibliothèques | la porte de la bibliothèque municipale, quand elle est pleine |
 | Les backrooms | au-dessus de tout | le labyrinthe de 120 × 120 m, 3 m de haut (le reste est à construire) | 7 680 | la trappe au plafond de la salle principale, avec l'échelle portable gagnée en remplissant la bibliothèque des Belmont |
 
 - **Le narrateur** parle au milieu de l'écran quand une salle est pleine ou qu'une porte s'ouvre. Ses phrases se règlent sur les composants **Room** (Narrator On Complete) et **Passage** (Narrator On Open), avec une voix facultative (Narrator Clip).
