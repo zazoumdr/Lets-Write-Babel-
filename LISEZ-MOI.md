@@ -68,7 +68,13 @@ Plus d'étages : des salles reliées par des couloirs et des passages, à des ha
 8. **Toutes les salles partagent le même monde.** La porte nord de la salle principale est en (0, 0, 10,5) : construis la municipale derrière, vers +Z, et la salle des Belmont où tu veux après. La trappe des backrooms est au plafond de la salle principale, en (-8,5, 6, -1,5) ; on arrive dans les backrooms en (-8,5, 8,25, -0,3).
 9. **Pas de Game Manager, de joueur, de caméra ni de lumière directionnelle** dans une scène de salle : ils viennent de la scène principale.
 10. **Le sol et la lampe provisoires** (groupe « Temporaire ») sont là pour pouvoir entrer dans une salle vide : supprime-les quand tu as les tiens.
-11. **Le menu ne touche plus à tes salles** : Babel > Créer les scènes des salles qui manquent ne crée que les scènes absentes. Babel > Recréer toutes les scènes des salles efface ton travail, après confirmation.
+11. **Les scènes des salles se mettent à jour toutes seules.** Dans chaque salle, le groupe **« Généré automatiquement (ne rien mettre dedans) »** contient ce que fait le code : les murs de 12 m des Belmont, le labyrinthe des backrooms.
+    - À chaque recompilation des scripts (après un `git pull`, par exemple), Unity reconstruit ce groupe si le code a changé, crée les scènes de salles qui manquent et met à jour les réglages de la Room.
+    - **Tout le reste est à toi et n'est jamais touché** : construis à côté du groupe, sous la Room, pas dedans.
+    - Un réglage de la Room que tu as changé à la main (le cadre orange, par exemple) est gardé.
+    - Une scène ouverte avec des modifications non enregistrées est sautée : enregistre-la, puis **Babel > Mettre à jour les scènes des salles**.
+    - Le sol provisoire et la porte vers la salle suivante sont créés une seule fois, avec la scène : déplace-les ou supprime-les librement.
+    - **Babel > Recréer toutes les scènes des salles** efface ton travail, après confirmation.
 12. **Le personnel** : les écrivains prennent les bureaux libres des salles ouvertes. Les bibliothécaires restent dans leur groupe de salles (Zone sur la Room) : ceux du rez-de-chaussée ne montent pas dans les backrooms (Zone 1), qui ont leurs bureaux à eux près de la trappe.
 13. **La récompense** : la Room des Belmont donne l'échelle (Reward Item = ladder). Les phrases du narrateur se changent sur les composants Room et Passage.
 14. **Pour garder de bons FPS** :

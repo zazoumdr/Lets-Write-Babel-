@@ -124,15 +124,6 @@ namespace Babel.EditorTools
         /// One scene per room after the main one (Assets/Babel/Scenes/Rooms/Room_municipal...), added to the build:
         /// the game loads each one only when its passage opens. Open a room scene to rework that room by hand.
         /// </summary>
-        [MenuItem("Babel/Créer les scènes des salles qui manquent", false, 3)]
-        public static void BuildMissingRoomScenesMenu()
-        {
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-            var current = EditorSceneManager.GetActiveScene().path;
-            BuildRoomScenes();
-            if (!string.IsNullOrEmpty(current)) EditorSceneManager.OpenScene(current);
-        }
-
         [MenuItem("Babel/Recréer toutes les scènes des salles (efface ton travail dedans)", false, 4)]
         public static void RebuildRoomScenesMenu()
         {
@@ -143,32 +134,11 @@ namespace Babel.EditorTools
             if (!string.IsNullOrEmpty(current)) EditorSceneManager.OpenScene(current);
         }
 
-        /// <summary>Makes the room scenes that don't exist yet (or all of them with `overwrite`). Never touches a scene you built unless asked.</summary>
+        /// <summary>Makes the room scenes that don't exist yet (or all of them with `overwrite`), and brings the others up to date.</summary>
         public static void BuildRoomScenes(bool overwrite = false)
         {
             if (!AssetDatabase.IsValidFolder(PrefabFolder)) CreatePrefabs();
-            EnsureFolder(RoomSceneFolder);
-            EnsureFolder(MaterialsFolder);
-            foreach (var id in Floor1Builder.RoomIds)
-            {
-                string path = RoomSceneFolder + "/Room_" + id + ".unity";
-                if (!overwrite && File.Exists(path)) { AddToBuild(path); continue; }
-                var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-                Visuals.Greyscale = true;
-                Visuals.ClearCache();
-                Visuals.MaterialFactory = SaveMaterial;
-                try { Floor1Builder.BuildRoom(id, InstantiatePiece); }
-                finally
-                {
-                    Visuals.MaterialFactory = null;
-                    Visuals.Greyscale = false;
-                    Visuals.ClearCache();
-                }
-                EditorSceneManager.SaveScene(scene, path);
-                AddToBuild(path);
-            }
-            AssetDatabase.SaveAssets();
-            Debug.Log("Babel : scènes des salles prêtes dans " + RoomSceneFolder + " (celles qui existaient déjà n'ont pas été touchées) et ajoutées au build.");
+            RoomSceneUpdater.UpdateAll(overwrite, true);
         }
 
         /// <summary>Adds a scene to File > Build Profiles (Build Settings) if it isn't there, so the game can load it.</summary>
@@ -187,7 +157,7 @@ namespace Babel.EditorTools
             return mesh;
         }
 
-        static GameObject InstantiatePiece(string name)
+        internal static GameObject InstantiatePiece(string name)
         {
             var asset = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath(name));
             return asset != null ? (GameObject)PrefabUtility.InstantiatePrefab(asset) : null;
@@ -195,7 +165,7 @@ namespace Babel.EditorTools
 
         static string PrefabPath(string name) { return PrefabFolder + "/" + name + ".prefab"; }
 
-        static Material SaveMaterial(Material m, Color c)
+        internal static Material SaveMaterial(Material m, Color c)
         {
             string path = MaterialsFolder + "/Grey_" + ColorUtility.ToHtmlStringRGB(c) + ".mat";
             var existing = AssetDatabase.LoadAssetAtPath<Material>(path);

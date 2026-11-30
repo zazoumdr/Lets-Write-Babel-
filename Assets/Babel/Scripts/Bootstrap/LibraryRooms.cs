@@ -131,19 +131,122 @@ namespace Babel
         /// </summary>
         public static GameObject BuildRoom(string roomId, System.Func<string, GameObject> pieceProvider = null)
         {
-            int index = System.Array.IndexOf(RoomIds, roomId);
-            if (index < 0) return null;
+            if (System.Array.IndexOf(RoomIds, roomId) < 0) return null;
             provider = pieceProvider;
-            shelfIndex = deskIndex = 1000 * (index + 1);
             try
             {
                 var container = new GameObject("Room_" + roomId).transform;
-                if (roomId == "municipal") MunicipalLibrary(container);
-                else if (roomId == "belmont") BelmontHold(container);
-                else Backrooms(container);
+                var spec = SpecFor(roomId);
+                var go = new GameObject(spec.displayName);
+                go.transform.SetParent(container, false);
+                var room = go.AddComponent<Room>();
+                room.roomId = roomId;
+                var group = new GameObject(GeneratedRoomPart.GroupName);
+                group.transform.SetParent(go.transform, false);
+                var marker = group.AddComponent<GeneratedRoomPart>();
+                marker.Remember(room); // so that the spec below counts as "not changed by hand"
+                ApplySpec(room, marker);
+                BuildGeneratedContent(roomId, group.transform, room);
+                marker.version = GeneratedVersion(roomId);
+                BuildOnceContent(roomId, room);
                 return container.gameObject;
             }
             finally { provider = null; }
+        }
+
+        // ---------- what the code owns in each room, and what is yours ----------
+
+        /// <summary>
+        /// Version of the generated part of each room. Raise it when you change what BuildGeneratedContent makes for that room:
+        /// the editor then rebuilds the group "Généré automatiquement" in the room's scene, and leaves everything else alone.
+        /// </summary>
+        public static string GeneratedVersion(string roomId)
+        {
+            switch (roomId)
+            {
+                case "belmont": return "2";   // 2: walls 12 m high
+                default: return "1";
+            }
+        }
+
+        public class RoomSpec
+        {
+            public string displayName;
+            public int zone, saveIndexBase;
+            public Vector3 areaCenter, areaSize;
+            public string rewardItem = "", narratorOnComplete = "";
+        }
+
+        public static RoomSpec SpecFor(string roomId)
+        {
+            switch (roomId)
+            {
+                case "municipal":
+                    return new RoomSpec { displayName = "The municipal library", zone = 0, saveIndexBase = 1000, areaCenter = new Vector3(0f, 1.5f, 30.25f), areaSize = new Vector3(33f, 6f, 39.5f) };
+                case "belmont":
+                    return new RoomSpec { displayName = "The Belmont library", zone = 0, saveIndexBase = 2000, areaCenter = new Vector3(0f, 6f, 104f), areaSize = new Vector3(73f, 13f, 109f), rewardItem = "ladder", narratorOnComplete = LineBelmontDone };
+                default:
+                    return new RoomSpec { displayName = "The backrooms", zone = 1, saveIndexBase = 3000, areaCenter = new Vector3(0f, BackroomsFloor + 1.5f, 0f), areaSize = new Vector3(BackroomsHalf * 2f, 3.4f, BackroomsHalf * 2f), narratorOnComplete = LineBackroomsDone };
+            }
+        }
+
+        /// <summary>
+        /// Sets the Room's settings from the code, except those you changed by hand (a setting is only updated
+        /// while it still has the value the code gave it last time). Returns true if anything changed.
+        /// </summary>
+        public static bool ApplySpec(Room room, GeneratedRoomPart marker)
+        {
+            var spec = SpecFor(room.roomId);
+            bool changed = false;
+            if (room.displayName == marker.appliedName && room.displayName != spec.displayName) { room.displayName = spec.displayName; changed = true; }
+            if (room.zone == marker.appliedZone && room.zone != spec.zone) { room.zone = spec.zone; changed = true; }
+            if (room.saveIndexBase == marker.appliedSaveIndexBase && room.saveIndexBase != spec.saveIndexBase) { room.saveIndexBase = spec.saveIndexBase; changed = true; }
+            if (room.areaCenter == marker.appliedAreaCenter && room.areaCenter != spec.areaCenter) { room.areaCenter = spec.areaCenter; changed = true; }
+            if (room.areaSize == marker.appliedAreaSize && room.areaSize != spec.areaSize) { room.areaSize = spec.areaSize; changed = true; }
+            if (room.rewardItem == marker.appliedRewardItem && room.rewardItem != spec.rewardItem) { room.rewardItem = spec.rewardItem; changed = true; }
+            if (room.narratorOnComplete == marker.appliedNarratorOnComplete && room.narratorOnComplete != spec.narratorOnComplete) { room.narratorOnComplete = spec.narratorOnComplete; changed = true; }
+            marker.appliedName = spec.displayName;
+            marker.appliedZone = spec.zone;
+            marker.appliedSaveIndexBase = spec.saveIndexBase;
+            marker.appliedAreaCenter = spec.areaCenter;
+            marker.appliedAreaSize = spec.areaSize;
+            marker.appliedRewardItem = spec.rewardItem;
+            marker.appliedNarratorOnComplete = spec.narratorOnComplete;
+            return changed;
+        }
+
+        /// <summary>Fills the group "Généré automatiquement" of a room. Rebuilt by the editor whenever GeneratedVersion changes.</summary>
+        public static void BuildGeneratedContent(string roomId, Transform group, Room room, System.Func<string, GameObject> pieceProvider)
+        {
+            provider = pieceProvider;
+            try { BuildGeneratedContent(roomId, group, room); }
+            finally { provider = null; }
+        }
+
+        static void BuildGeneratedContent(string roomId, Transform group, Room room)
+        {
+            shelfIndex = deskIndex = room.saveIndexBase;
+            if (roomId == "belmont") BelmontWalls(group);
+            else if (roomId == "backrooms") BackroomsMaze(group, room);
+        }
+
+        /// <summary>Made once, when the room's scene is created; yours afterwards (move it, change it, delete it).</summary>
+        static void BuildOnceContent(string roomId, Room room)
+        {
+            if (roomId == "municipal")
+            {
+                TemporaryFloor(room.transform, new Vector3(0f, 0f, 30.25f), new Vector3(32f, 0f, 39.5f));
+                // The way on. Move it where your room's back door is; the narrator opens it when every bookcase here is full.
+                var p = Place("Room_Door", room.transform, new Vector3(0f, 0f, 50f), 0f).GetComponent<Passage>();
+                p.gameObject.name = "Porte vers la bibliothèque des Belmont (à placer)";
+                p.passageId = "door_municipal_belmont";
+                p.requiredRoom = "municipal";
+                p.leadsTo = "belmont";
+                p.narratorOnOpen = LineMunicipalDoor;
+                p.lockedMessage = "A plain service door. Locked. Someone has scratched into the paint: FILL THEM ALL.";
+            }
+            else if (roomId == "belmont")
+                TemporaryFloor(room.transform, new Vector3(0f, 0f, 104f), new Vector3(72f, 0f, 108f));
         }
 
         static void ConfigureWalkableAreas(GameObject game)
@@ -154,19 +257,6 @@ namespace Babel
             nav.fromRooms = true;
             nav.extraAreas.Clear();
             nav.links.Clear();
-        }
-
-        static Room NewRoom(Transform root, string id, string name, int zone, Vector3 areaCenter, Vector3 areaSize)
-        {
-            var go = new GameObject(name);
-            go.transform.SetParent(root, false);
-            var room = go.AddComponent<Room>();
-            room.roomId = id;
-            room.displayName = name;
-            room.zone = zone;
-            room.areaCenter = areaCenter;
-            room.areaSize = areaSize;
-            return room;
         }
 
         /// <summary>An invisible wall that only blocks (for walls whose look is merged into one mesh).</summary>
@@ -208,34 +298,12 @@ namespace Babel
             Lamps(temp, new[] { center + Vector3.up * 9f }, new Color(1f, 0.95f, 0.85f), 60f, 1.2f);
         }
 
-        static void MunicipalLibrary(Transform root)
+        /// <summary>Walls 12 m high around the Belmont library's 72 x 108 m floor (room for three bookcases stacked),
+        /// with an opening in the south wall where the municipal library's door is (2.4 m wide, 3 m high).</summary>
+        static void BelmontWalls(Transform g)
         {
-            var room = NewRoom(root, "municipal", "The municipal library", 0, new Vector3(0f, 1.5f, 30.25f), new Vector3(33f, 6f, 39.5f));
-            room.saveIndexBase = 1000;
-            var g = room.transform;
-            TemporaryFloor(g, new Vector3(0f, 0f, 30.25f), new Vector3(32f, 0f, 39.5f));
-            // The way on. Move it where your room's back door is; the narrator opens it when every bookcase here is full.
-            var p = Place("Room_Door", g, new Vector3(0f, 0f, 50f), 0f).GetComponent<Passage>();
-            p.gameObject.name = "Porte vers la bibliothèque des Belmont (à placer)";
-            p.passageId = "door_municipal_belmont";
-            p.requiredRoom = "municipal";
-            p.leadsTo = "belmont";
-            p.narratorOnOpen = LineMunicipalDoor;
-            p.lockedMessage = "A plain service door. Locked. Someone has scratched into the paint: FILL THEM ALL.";
-        }
-
-        static void BelmontHold(Transform root)
-        {
-            var room = NewRoom(root, "belmont", "The Belmont library", 0, new Vector3(0f, 6f, 104f), new Vector3(73f, 13f, 109f));
-            room.saveIndexBase = 2000;
-            room.rewardItem = "ladder";
-            room.narratorOnComplete = LineBelmontDone;
-            TemporaryFloor(room.transform, new Vector3(0f, 0f, 104f), new Vector3(72f, 0f, 108f));
-
-            // Walls 12 m high around the 72 x 108 m floor (room for three bookcases stacked), an opening in the south wall
-            // where the municipal library's door is (2.4 m wide, 3 m high).
             const float x0 = -36f, x1 = 36f, z0 = 50f, z1 = 158f, h = 12f, t = 0.3f, door = 1.2f, doorH = 3f;
-            var walls = Group(room.transform, "Murs (12 m)");
+            var walls = Group(g, "Murs (12 m)");
             var stone = new Color(0.27f, 0.25f, 0.26f);
             Box(walls, "Mur ouest", new Vector3(x0 - t * 0.5f, h * 0.5f, (z0 + z1) * 0.5f), new Vector3(t, h, z1 - z0 + 2f * t), stone);
             Box(walls, "Mur est", new Vector3(x1 + t * 0.5f, h * 0.5f, (z0 + z1) * 0.5f), new Vector3(t, h, z1 - z0 + 2f * t), stone);
@@ -247,13 +315,9 @@ namespace Babel
 
         // ---------- the backrooms ----------
 
-        static void Backrooms(Transform root)
+        static void BackroomsMaze(Transform g, Room room)
         {
             float y = BackroomsFloor, h = BackroomsHeight, half = BackroomsHalf, cell = BackroomsCell;
-            var room = NewRoom(root, "backrooms", "The backrooms", 1, new Vector3(0f, y + 1.5f, 0f), new Vector3(half * 2f, 3.4f, half * 2f));
-            room.saveIndexBase = 3000;
-            room.narratorOnComplete = LineBackroomsDone;
-            var g = room.transform;
             var look = Group(g, "Architecture (merged)");
             var solid = Group(g, "Walls (colliders)");
 
