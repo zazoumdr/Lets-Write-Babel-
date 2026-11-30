@@ -18,6 +18,9 @@ namespace Babel
 
         enum Task { Idle, ToDesk, PickingUp, ToShelf, Shelving, Resting }
 
+        /// <summary>The group of rooms this bookkeeper works in (Room.zone). Set by the Game Manager when hired.</summary>
+        [HideInInspector] public int zone;
+
         public int Carrying { get; private set; }
         public string Status { get { return task.ToString(); } }
 
@@ -76,7 +79,7 @@ namespace Babel
             {
                 case Task.Idle:
                     if (Carrying > 0) { GoToShelf(gm); break; }
-                    desk = gm.FindDeskWithBooks(transform.position);
+                    desk = gm.FindDeskWithBooks(transform.position, zone);
                     if (desk != null)
                     {
                         deskReserved = desk.Reserve(gm.BookkeeperCarry);
@@ -90,7 +93,7 @@ namespace Babel
                 case Task.Resting:
                     // Check for work every so often while walking to, or standing at, the rest spot.
                     timer += Time.deltaTime;
-                    if (timer > 0.5f) { timer = 0f; if (Carrying > 0 || gm.FindDeskWithBooks(transform.position) != null) task = Task.Idle; }
+                    if (timer > 0.5f) { timer = 0f; if (Carrying > 0 || gm.FindDeskWithBooks(transform.position, zone) != null) task = Task.Idle; }
                     break;
 
                 case Task.ToDesk:
@@ -125,7 +128,7 @@ namespace Babel
 
         void GoToShelf(GameManager gm)
         {
-            shelf = gm.FindShelfWithSpace(transform.position);
+            shelf = gm.FindShelfWithSpace(transform.position, zone);
             if (shelf == null)
             {
                 // Every shelf is full: wait with the books.

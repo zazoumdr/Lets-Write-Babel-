@@ -112,6 +112,8 @@ namespace Babel.EditorTools
             foreach (var r in floorRoot.GetComponentsInChildren<MeshRenderer>(true))
             {
                 if (PrefabUtility.IsPartOfPrefabInstance(r) && !IsPillarBody(r)) continue;
+                var room = r.GetComponentInParent<Room>();
+                if (room != null && room.roomId != "main") continue; // the other rooms keep their own look
                 string n = r.gameObject.name.ToLowerInvariant();
                 Material m = null;
                 if (n.Contains("wall") || n.Contains("lintel") || n.Contains("shaft") || IsPillarBody(r)) m = wall;

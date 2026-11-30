@@ -35,7 +35,39 @@ namespace Babel
 
         void Awake() { Instance = this; }
 
-        void OnEnable() { TrySubscribe(); }
+        void OnEnable() { TrySubscribe(); Narrator.Spoke += Narrate; }
+
+        // The narrator's lines, one at a time, each staying long enough to be read.
+        readonly Queue<string> narration = new Queue<string>();
+        string narrating;
+        float narratingUntil, narratingSince;
+        GUIStyle narratorStyle;
+
+        void Narrate(string line) { narration.Enqueue(line); }
+
+        void DrawNarrator(float w, float h)
+        {
+            float now = Time.unscaledTime;
+            if ((narrating == null || now > narratingUntil) && narration.Count > 0)
+            {
+                narrating = narration.Dequeue();
+                narratingSince = now;
+                narratingUntil = now + 3f + narrating.Length * 0.06f;
+            }
+            if (narrating == null || now > narratingUntil) return;
+            if (narratorStyle == null)
+            {
+                narratorStyle = new GUIStyle(GUI.skin.label) { fontSize = 26, wordWrap = true, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Italic };
+                narratorStyle.normal.textColor = new Color(0.97f, 0.93f, 0.82f);
+            }
+            float a = Mathf.Clamp01((now - narratingSince) * 2f) * Mathf.Clamp01((narratingUntil - now) * 1.5f);
+            var c = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, 0.55f * a);
+            GUI.DrawTexture(new Rect(w * 0.15f, h * 0.18f, w * 0.7f, 150f), Texture2D.whiteTexture);
+            GUI.color = new Color(1f, 1f, 1f, a);
+            GUI.Label(new Rect(w * 0.15f + 30f, h * 0.18f, w * 0.7f - 60f, 150f), narrating, narratorStyle);
+            GUI.color = c;
+        }
 
         void Start() { TrySubscribe(); }
 
@@ -49,6 +81,7 @@ namespace Babel
 
         void OnDisable()
         {
+            Narrator.Spoke -= Narrate;
             if (subscribed && GameManager.Instance != null) GameManager.Instance.Message -= Push;
             subscribed = false;
         }
@@ -118,6 +151,7 @@ namespace Babel
             if (seated != null && seated.IsSeated && Menu == HudMenu.None) DrawTypingSheet(gm, seated, w, h);
             else DrawPrompt(w, h);
             DrawMessages(w, h);
+            DrawNarrator(w, h);
             if (showControls) GUI.Label(new Rect(24, h - 44, w - 48, 30), "WASD/ZQSD move  ·  Shift run  ·  E use (sit at your desk, then type to write)  ·  Esc menu", small);
 
             if (Menu == HudMenu.Hiring) DrawWindow(w, h, "Hiring room", DrawHiring);
@@ -131,14 +165,17 @@ namespace Babel
             GUILayout.Label(Fmt(gm.State.coins) + " coins", title);
             GUILayout.Label("A shelved book is worth " + Fmt(gm.BookValue), small);
             GUILayout.Space(6);
-            GUILayout.Label("Floor 1 shelves: " + gm.BooksOnShelves + " / " + gm.ShelfCapacity + " books", label);
+            var here = PlayerInteractor.Instance != null ? gm.RoomAt(PlayerInteractor.Instance.transform.position) : null;
+            if (here == null && gm.Rooms.Count > 0) here = gm.Rooms[0];
+            if (here != null) GUILayout.Label(here.displayName + ": " + gm.RoomBooks(here) + " / " + gm.RoomCapacity(here) + " books" + (gm.IsRoomComplete(here.roomId) ? "  ·  full" : ""), label);
+            else GUILayout.Label("Shelves: " + gm.BooksOnShelves + " / " + gm.ShelfCapacity + " books", label);
             string writers = "Writers: " + gm.Writers.Count + " / " + gm.WriterDeskCount + " desks  ·  " + Fmt(gm.LettersPerSecond) + " letters/s";
             GUILayout.Label(writers, label);
             if (gm.BlockedWriters > 0) GUILayout.Label(gm.BlockedWriters + " waiting: their desks are full", small);
             GUILayout.Label("Bookkeepers: " + gm.Bookkeepers.Count + "  ·  carry " + gm.BookkeeperCarry, label);
             var p = PlayerInteractor.Instance;
             if (p != null) GUILayout.Label("You carry " + p.Carrying + " / " + p.Capacity + " books", label);
-            if (gm.State.floorComplete) GUILayout.Label("The staircase is open.", small);
+            if (gm.HasItem("ladder")) GUILayout.Label("You own a portable ladder.", small);
             GUILayout.EndArea();
         }
 

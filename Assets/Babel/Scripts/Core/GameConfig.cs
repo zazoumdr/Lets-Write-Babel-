@@ -49,7 +49,7 @@ namespace Babel
         [Tooltip("Secondes pour ranger les livres sur une étagère.")]
         [Min(0)] public float shelveSeconds = 0.8f;
         [Tooltip("Nombre maximum de bibliothécaires sur l'étage.")]
-        [Min(0)] public int maxBookkeepers = 8;
+        [Min(0)] public int maxBookkeepers = 24;
 
         [Header("Prix")]
         [Tooltip("Chaque embauche coûte ce nombre de fois plus cher que la précédente (1.15 = +15 %).")]

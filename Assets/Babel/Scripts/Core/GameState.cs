@@ -18,7 +18,14 @@ namespace Babel
         public int bookkeepers;
         public int[] upgradeLevels = new int[0];
 
+        /// <summary>True once the main room is full (kept for older saves).</summary>
         public bool floorComplete;
+        /// <summary>Rooms whose shelves are all full, passages opened, items owned (ladder...).</summary>
+        public List<string> roomsComplete = new List<string>();
+        public List<string> passagesOpen = new List<string>();
+        public List<string> items = new List<string>();
+        /// <summary>Which group of rooms each bookkeeper works in (see Room.zone).</summary>
+        public List<int> bookkeeperZones = new List<int>();
         public int fullShelves;
         public int playerCarrying;
         /// <summary>Books bookkeepers were carrying when the game was saved. They go back on a desk on load.</summary>

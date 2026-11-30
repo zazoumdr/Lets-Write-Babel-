@@ -4,21 +4,23 @@ using UnityEngine;
 namespace Babel
 {
     /// <summary>
-    /// Builds floor 1 following the declared rooms (Rooms tab, F1-01 to F1-06).
+    /// Builds the library: the main room (the old floor 1, declared in the Rooms tab, F1-01 to F1-06),
+    /// then the rooms it leads to (see LibraryRooms.cs): the municipal library, the Belmont hold and the backrooms.
     /// Every piece of furniture and every character is a separate "piece" with a name: the editor
     /// turns each one into a grey prefab (Assets/Babel/Prefabs/Greybox) and builds the scene from those
     /// prefabs, so replacing a prefab's model updates every copy in the scene.
     /// Metres; x points east, z points north, the pillar is at the origin.
     /// Each piece is made with its pivot on the floor, centred, its front facing +Z.
     ///   Main hall     24 x 21 m around the pillar, 6 m high
-    ///   Pillar        8 m across, 10 bookcases outside, staircase door on the north side
+    ///   Pillar        8 m across, 10 bookcases outside
     ///   Cubicles      4, two desks each (8 writer desks)
     ///   Wall shelves  6 on the north wall, 4 on the south wall (20 bookcases x 32 books = 640)
     ///   Hiring room   west, 6 x 7 m      Upgrade room  east, 5.5 x 7 m
     ///   Living hall   south, 5.5 x 6 m (bed, kitchen, fox, warm music)
-    ///   Elevator      north, broken until floor 5
+    ///   North door    to the municipal library, opened by the narrator when the room is full
+    ///   Trapdoor      in the ceiling, west of the pillar: the way up to the backrooms, with the portable ladder
     /// </summary>
-    public static class Floor1Builder
+    public static partial class Floor1Builder
     {
         const float HallHalfX = 12f, HallHalfZ = 10.5f, HallHeight = 6f, Wall = 0.3f;
         const float PillarRadius = 4f;
@@ -51,8 +53,9 @@ namespace Babel
             new Piece("Desk_Player", "Ton bureau 1,4 × 0,74 × 0,7 m avec papier, chaise et lampe", () => MakeDesk(true)),
             new Piece("Cubicle", "Box de 5 × 3,4 m : tapis et cloisons de 1,2 m sur 3 côtés", MakeCubicle),
             new Piece("Pillar", "Pilier central, Ø 8 m, 6 m de haut (l'escalier est à l'intérieur)", MakePillar),
-            new Piece("Staircase_Door", "Porte de l'escalier dans le pilier, 1,4 × 2,4 m", MakeStaircaseDoor),
-            new Piece("Elevator_Door", "Porte d'ascenseur, 1,6 × 2,4 m (en panne)", MakeElevatorDoor),
+            new Piece("Room_Door", "Porte entre deux salles, 1,6 × 2,4 m (le battant « Leaf » disparaît à l'ouverture)", MakeRoomDoor),
+            new Piece("Ladder", "Échelle portable, 6 m (sous la trappe)", MakeLadder),
+            new Piece("Trapdoor", "Trappe, 1,4 × 1,4 m (au plafond ou au sol)", MakeTrapdoor),
             new Piece("Hiring_Counter", "Comptoir d'embauche, 2,6 × 1,1 × 0,9 m", MakeHiringCounter),
             new Piece("Notice_Board", "Tableau d'annonces, 2 × 1,2 m", MakeNoticeBoard),
             new Piece("Upgrade_Workbench", "Établi d'amélioration, 2,4 × 1 × 0,9 m", MakeWorkbench),
@@ -147,24 +150,6 @@ namespace Babel
                 new Vector3(PillarRadius * 2, HallHeight * 0.5f, PillarRadius * 2), DarkStone, false);
             // A stretched cylinder's default capsule collider turns into a sphere; use the mesh instead.
             body.AddComponent<MeshCollider>();
-            return go;
-        }
-
-        static GameObject MakeStaircaseDoor()
-        {
-            var go = new GameObject("Staircase_Door");
-            Box(go.transform, "Door", new Vector3(0, 1.2f, 0), new Vector3(1.4f, 2.4f, 0.15f), Wood);
-            go.AddComponent<StaircaseDoor>();
-            return go;
-        }
-
-        static GameObject MakeElevatorDoor()
-        {
-            var go = new GameObject("Elevator_Door");
-            Box(go.transform, "Door", new Vector3(0, 1.2f, 0), new Vector3(1.6f, 2.4f, 0.2f), Metal);
-            var f = go.AddComponent<FlavorObject>();
-            f.prompt = "Elevator  ·  broken";
-            f.message = "The elevator is broken. It might work again from floor 5.";
             return go;
         }
 
@@ -274,6 +259,7 @@ namespace Babel
                 game.AddComponent<DebugHud>();
 
                 var root = new GameObject("Floor 1").transform;
+                MainRoom(root);
                 Architecture(root);
                 gm.pillar = Pillar(root);
                 gm.pillarAvoidRadius = PillarRadius + 0.5f;
@@ -284,6 +270,7 @@ namespace Babel
                 UpgradeRoom(root);
                 LivingHall(root);
                 Lighting(root);
+                OtherRooms(root, game);
                 var player = Player(new Vector3(0f, 0.05f, -12.4f));
                 return new[] { game, root.gameObject, player };
             }
@@ -377,9 +364,9 @@ namespace Babel
             WallZ(g, "Hall east lintel", hx, -1.5f, 1.5f, 3f, h, Stone);
             Box(g, "Hall ceiling", new Vector3(0, h + 0.05f, 0), new Vector3(hx * 2, 0.1f, hz * 2), Ceiling);
 
-            Place("Elevator_Door", g, new Vector3(0, 0, hz + 0.02f), 0f);
-            Box(g, "Elevator shaft", new Vector3(0, 2f, hz + 1.2f), new Vector3(3f, 4f, 2f), DarkStone);
-            Sign(g, "Elevator", new Vector3(0, 3.1f, hz - 0.2f), 0f);
+            NorthDoor(g, hz);
+            Sign(g, "Municipal library", new Vector3(0, 3.1f, hz - 0.2f), 0f);
+            CeilingTrapdoor(g);
             Sign(g, "Hiring room", new Vector3(-hx + 0.2f, 3.6f, 0), -90f);
             Sign(g, "Upgrade room", new Vector3(hx - 0.2f, 3.6f, 0), 90f);
             Sign(g, "Home", new Vector3(0, 3.1f, -hz + 0.2f), 180f);
@@ -395,7 +382,7 @@ namespace Babel
             {
                 float a = (90f + k * 360f / slots) * Mathf.Deg2Rad;
                 var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
-                if (k == 0) { Place("Staircase_Door", g, dir * (PillarRadius + 0.02f), dir); continue; }
+                if (k == 0) continue; // where the staircase used to be: bare stone
                 Bookcase(g, dir * (PillarRadius + 0.25f), dir);
             }
             return g;

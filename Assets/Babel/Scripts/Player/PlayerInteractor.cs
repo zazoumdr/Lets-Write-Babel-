@@ -177,6 +177,17 @@ namespace Babel
             return Alphabet.IndexOf(c) >= 0 ? c : RandomSign();
         }
 
+        /// <summary>Moves the player somewhere else (up a ladder, down a trapdoor), facing `yaw` degrees.</summary>
+        public void TeleportTo(Vector3 feet, float yaw)
+        {
+            if (IsSeated) StandUp();
+            var cc = GetComponent<CharacterController>();
+            if (cc != null) cc.enabled = false;
+            transform.position = feet;
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            if (cc != null) cc.enabled = true;
+        }
+
         public void AddBooks(int n) { SetCarrying(Carrying + n); }
 
         public int RemoveBooks(int n)

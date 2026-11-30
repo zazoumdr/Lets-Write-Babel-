@@ -36,6 +36,23 @@ ZQSD / WASD ou flèches pour marcher, Maj pour courir, souris pour regarder, E p
 
 **Déplacements du personnel** : au lancement, le Game Manager construit la zone où l'on peut marcher à partir des colliders de la scène (composant Runtime NavMesh). Écrivains et bibliothécaires contournent ainsi les box, les bureaux et les murs. Un meuble sans collider est traversé : garde un collider sur tes modèles.
 
+## Les salles
+
+Plus d'étages : des salles reliées par des couloirs et des passages, à des hauteurs différentes.
+
+| Salle | Où | Taille | Livres | Comment on y entre |
+|---|---|---|---|---|
+| La salle principale | au sol | l'ancien étage 1 | 640 | dès le début |
+| La bibliothèque municipale | au nord, après un couloir de 15 m | 32 × 24 m, 7 m de haut | 1 152 | la porte nord, ouverte par le narrateur quand la salle principale est pleine |
+| La bibliothèque des Belmont | 10 m sous terre, après un escalier de pierre | 72 × 72 m, 20 m de haut | 4 608 | la porte du fond de la bibliothèque municipale, quand elle est pleine |
+| Les backrooms | au-dessus de tout | 120 × 120 m, un labyrinthe | 3 840 | la trappe au plafond de la salle principale, avec l'échelle portable gagnée en remplissant la bibliothèque des Belmont |
+
+- **Le narrateur** parle au milieu de l'écran quand une salle est pleine ou qu'une porte s'ouvre. Ses phrases se règlent sur les composants **Room** (Narrator On Complete) et **Passage** (Narrator On Open), avec une voix facultative (Narrator Clip).
+- **Room** : une salle. Toutes les Shelf Bay placées dessous lui appartiennent. Sa zone (cadre orange) sert à savoir où est le joueur. Les salles loin du joueur sont cachées, pour garder de bons FPS.
+- **Passage** : une porte (s'ouvre quand une salle est pleine), une trappe (il faut un objet, l'échelle), ou un retour (toujours ouvert). Son point **Climb To** est l'endroit où l'on arrive.
+- **Le personnel** reste dans son groupe de salles (**Zone**) : il ne monte pas à l'échelle. Les backrooms ont leurs propres bureaux d'écrivains, et les bibliothécaires embauchés y vont quand c'est là qu'on en a le plus besoin.
+- Les salles sont des formes provisoires dans `Scripts/Bootstrap/LibraryRooms.cs`, à redessiner d'après tes plans. Leurs murs et leurs décors sont fusionnés en quelques gros objets ; seules les bibliothèques restent séparées.
+
 ## Les styles (meubles détaillés et papiers peints)
 
 Deux habillages de l'étage, en plus des prefabs gris :
@@ -69,7 +86,7 @@ Les textures sont dans `Assets/Babel/Art/Textures` et se répètent sans raccord
 | Dossier | Contenu |
 |---|---|
 | `Scripts/Core` | Game Manager, Game Config, sauvegarde, améliorations |
-| `Scripts/World` | Bureaux, bibliothèques, stations, lit, escalier, renard, zone musicale, formes provisoires |
+| `Scripts/World` | Bureaux, bibliothèques, salles, passages (portes, trappe), stations, lit, renard, zone musicale, formes provisoires |
 | `Scripts/Agents` | Écrivains, bibliothécaires, marche |
 | `Scripts/Player` | Déplacement, interaction, touches |
 | `Scripts/UI` | Interface provisoire (Debug Hud) |

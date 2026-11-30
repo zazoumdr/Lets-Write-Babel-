@@ -50,6 +50,8 @@ namespace Babel
 
         public event Action<string> Message;
         public event Action FloorCompleted;
+        public event Action<Room> RoomCompleted;
+        public event Action<Passage> PassageOpened;
         /// <summary>A shelf got its last book; the number is the bonus paid.</summary>
         public event Action<ShelfBay, double> ShelfFilled;
 
@@ -89,8 +91,17 @@ namespace Babel
 
         public void SetConfig(GameConfig c) { if (c != null) config = c; }
 
+        readonly List<Room> rooms = new List<Room>();
+        readonly List<Passage> passages = new List<Passage>();
+        public IList<Room> Rooms { get { return rooms; } }
+
         void CollectWorld()
         {
+            rooms.Clear();
+            rooms.AddRange(FindObjectsByType<Room>(FindObjectsSortMode.None));
+            foreach (var r in rooms) r.CacheVisuals();
+            passages.Clear();
+            passages.AddRange(FindObjectsByType<Passage>(FindObjectsSortMode.None));
             desks.Clear();
             desks.AddRange(FindObjectsByType<Desk>(FindObjectsSortMode.None));
             desks.Sort((a, b) => a.saveIndex != b.saveIndex ? a.saveIndex.CompareTo(b.saveIndex) : string.CompareOrdinal(a.name, b.name));
@@ -132,8 +143,8 @@ namespace Babel
         public int ShelfCapacity { get { int t = 0; foreach (var s in shelves) t += s.Capacity; return t; } }
         public int BooksOnShelves { get { int t = 0; foreach (var s in shelves) t += s.Count; return t; } }
 
-        public int WriterDeskCount { get { int t = 0; foreach (var d in desks) if (!d.isPlayerDesk) t++; return t; } }
-        public int FreeWriterDesks { get { int t = 0; foreach (var d in desks) if (!d.isPlayerDesk && d.Occupant == null) t++; return t; } }
+        public int WriterDeskCount { get { int t = 0; foreach (var d in desks) if (!d.isPlayerDesk && IsRoomUnlocked(RoomOf(d))) t++; return t; } }
+        public int FreeWriterDesks { get { int t = 0; foreach (var d in desks) if (!d.isPlayerDesk && d.Occupant == null && IsRoomUnlocked(RoomOf(d))) t++; return t; } }
         public int BlockedWriters { get { int t = 0; foreach (var w in writers) if (w.IsBlocked) t++; return t; } }
         public float LettersPerSecond { get { int t = 0; foreach (var w in writers) if (w.IsSeated && !w.IsBlocked) t++; return t * WriterLettersPerSecond; } }
 
@@ -167,8 +178,10 @@ namespace Babel
             if (State.coins < cost) { Say("Not enough coins."); return false; }
             State.coins -= cost;
             State.bookkeepers++;
-            SpawnBookkeeper(true);
-            Say("A bookkeeper rolls up their sleeves.");
+            int zone = ZoneForNewBookkeeper();
+            SpawnBookkeeper(true, zone);
+            State.bookkeeperZones.Add(zone);
+            Say(zone == 0 ? "A bookkeeper rolls up their sleeves." : "A bookkeeper rolls up their sleeves and climbs the ladder.");
             return true;
         }
 
@@ -202,6 +215,7 @@ namespace Babel
             State.coins += gain;
             State.lifetimeCoins += gain;
             if (State.booksShelved == n) Say("Shelved. Every book on a shelf earns coins: spend them in the hiring room.");
+            if (bay != null) CheckRoom(RoomOf(bay), false);
             // The shelf just got its last book: bonus.
             if (bay != null && bay.Count >= bay.Capacity && bay.Count - n < bay.Capacity)
             {
@@ -215,16 +229,6 @@ namespace Babel
                     if (ShelfFilled != null) ShelfFilled(bay, bonus);
                 }
             }
-            CheckFloorComplete();
-        }
-
-        void CheckFloorComplete()
-        {
-            if (State.floorComplete || ShelfCapacity <= 0 || BooksOnShelves < ShelfCapacity) return;
-            State.floorComplete = true;
-            Say("Every shelf on this floor is full. The staircase in the pillar is open.");
-            if (FloorCompleted != null) FloorCompleted();
-            Save();
         }
 
         public void Say(string msg) { if (Message != null) Message(msg); }
@@ -233,16 +237,17 @@ namespace Babel
 
         public Desk FreeWriterDesk()
         {
-            foreach (var d in desks) if (!d.isPlayerDesk && d.Occupant == null) return d;
+            foreach (var d in desks) if (!d.isPlayerDesk && d.Occupant == null && IsRoomUnlocked(RoomOf(d))) return d;
             return null;
         }
 
         /// <summary>The desk with the most books waiting; the nearest one breaks ties.</summary>
-        public Desk FindDeskWithBooks(Vector3 from)
+        public Desk FindDeskWithBooks(Vector3 from, int zone = 0)
         {
             Desk best = null; int bestPile = 0; float bestDist = float.MaxValue;
             foreach (var d in desks)
             {
+                if (ZoneOf(RoomOf(d)) != zone) continue;
                 int p = d.AvailablePile;
                 if (p <= 0) continue;
                 float dist = (d.ApproachPoint - from).sqrMagnitude;
@@ -252,12 +257,14 @@ namespace Babel
         }
 
         /// <summary>The nearest shelf bay that still has room.</summary>
-        public ShelfBay FindShelfWithSpace(Vector3 from)
+        public ShelfBay FindShelfWithSpace(Vector3 from, int zone = 0)
         {
             ShelfBay best = null; float bestDist = float.MaxValue;
             foreach (var s in shelves)
             {
                 if (s.Free <= 0) continue;
+                var room = RoomOf(s);
+                if (!IsRoomUnlocked(room) || ZoneOf(room) != zone) continue;
                 float dist = (s.ApproachPoint - from).sqrMagnitude;
                 if (dist < bestDist) { best = s; bestDist = dist; }
             }
@@ -267,28 +274,149 @@ namespace Babel
         public Vector3 RestPoint(BookkeeperAgent who)
         {
             Vector3 basePos = bookkeeperRest != null ? bookkeeperRest.position : Vector3.zero;
-            int i = Mathf.Max(0, bookkeepers.IndexOf(who));
+            var zoneRoom = ZoneRoom(who != null ? who.zone : 0);
+            if (zoneRoom != null && zoneRoom.restPoint != null) basePos = zoneRoom.restPoint.position;
+            int i = 0;
+            foreach (var b in bookkeepers) { if (b == who) break; if (b != null && who != null && b.zone == who.zone) i++; }
             return basePos + new Vector3((i % 4) * 0.9f, 0f, -(i / 4) * 0.9f);
         }
 
         void SpawnWriter(Desk desk, bool walkIn)
         {
+            if (ZoneOf(RoomOf(desk)) != 0) walkIn = false; // no walking up ladders: they start at their desk
             Vector3 start = walkIn && staffSpawn != null ? staffSpawn.position : desk.SeatPoint;
             var w = WriterAgent.Spawn(writerPrefab, desk, start, walkIn && staffDoor != null ? staffDoor.position : (Vector3?)null);
             writers.Add(w);
         }
 
-        void SpawnBookkeeper(bool walkIn)
+        void SpawnBookkeeper(bool walkIn, int zone)
         {
-            Vector3 start = walkIn && staffSpawn != null ? staffSpawn.position : (bookkeeperRest != null ? bookkeeperRest.position : Vector3.zero);
-            var b = BookkeeperAgent.Spawn(bookkeeperPrefab, start, walkIn && staffDoor != null ? staffDoor.position : (Vector3?)null);
+            Vector3 start;
+            Vector3? via = null;
+            var zoneRoom = ZoneRoom(zone);
+            if (zone == 0)
+            {
+                start = walkIn && staffSpawn != null ? staffSpawn.position : (bookkeeperRest != null ? bookkeeperRest.position : Vector3.zero);
+                if (walkIn && staffDoor != null) via = staffDoor.position;
+            }
+            else start = zoneRoom != null && zoneRoom.staffSpawn != null ? zoneRoom.staffSpawn.position
+                : (zoneRoom != null && zoneRoom.restPoint != null ? zoneRoom.restPoint.position : Vector3.zero);
+            var b = BookkeeperAgent.Spawn(bookkeeperPrefab, start, via);
+            b.zone = zone;
             bookkeepers.Add(b);
+        }
+
+        /// <summary>The group of rooms that needs a new bookkeeper most: the most writers per bookkeeper.</summary>
+        int ZoneForNewBookkeeper()
+        {
+            int bestZone = 0; float bestNeed = -1f;
+            var zones = new List<int>();
+            foreach (var r in rooms) if (IsRoomUnlocked(r) && !zones.Contains(r.zone)) zones.Add(r.zone);
+            if (!zones.Contains(0)) zones.Add(0);
+            foreach (int z in zones)
+            {
+                int w = 0, k = 0;
+                foreach (var wr in writers) if (wr != null && ZoneOf(RoomOf(wr.Desk)) == z) w++;
+                foreach (var b in bookkeepers) if (b != null && b.zone == z) k++;
+                bool hasShelves = false;
+                foreach (var s in shelves) { var r = RoomOf(s); if (ZoneOf(r) == z && IsRoomUnlocked(r) && s.Free > 0) { hasShelves = true; break; } }
+                if (!hasShelves && z != 0) continue;
+                float need = (w + (z == 0 ? 1 : 0.5f)) / (k + 1f);
+                if (need > bestNeed) { bestNeed = need; bestZone = z; }
+            }
+            return bestZone;
+        }
+
+        // ---------- rooms, passages, items ----------
+
+        public Room RoomOf(Component c) { return c != null ? c.GetComponentInParent<Room>() : null; }
+        public static int ZoneOf(Room r) { return r != null ? r.zone : 0; }
+        public Room FindRoom(string id) { foreach (var r in rooms) if (r.roomId == id) return r; return null; }
+        Room ZoneRoom(int zone) { foreach (var r in rooms) if (r.zone == zone && (r.staffSpawn != null || r.restPoint != null)) return r; return null; }
+
+        /// <summary>The room the point is in, or null between rooms.</summary>
+        public Room RoomAt(Vector3 p) { foreach (var r in rooms) if (r.Contains(p)) return r; return null; }
+
+        public bool IsRoomComplete(string id) { return State.roomsComplete.Contains(id); }
+
+        public bool IsRoomUnlocked(Room r)
+        {
+            if (r == null || r.startsUnlocked) return true;
+            foreach (var p in passages) if (p.leadsTo == r.roomId && p.IsOpen && p.kind != PassageKind.Climb) return true;
+            return false;
+        }
+
+        public int RoomCapacity(Room r) { int t = 0; foreach (var s in shelves) if (RoomOf(s) == r) t += s.Capacity; return t; }
+        public int RoomBooks(Room r) { int t = 0; foreach (var s in shelves) if (RoomOf(s) == r) t += s.Count; return t; }
+
+        public bool HasItem(string id) { return !string.IsNullOrEmpty(id) && State.items.Contains(id); }
+
+        public void GiveItem(string id)
+        {
+            if (string.IsNullOrEmpty(id) || State.items.Contains(id)) return;
+            State.items.Add(id);
+        }
+
+        public bool IsPassageOpen(string id) { return State.passagesOpen.Contains(id); }
+
+        /// <summary>Opens a passage: the narrator speaks (unless silent), the door goes, the staff can walk through.</summary>
+        public void OpenPassage(Passage p, bool silent)
+        {
+            if (p == null) return;
+            if (!State.passagesOpen.Contains(p.passageId)) State.passagesOpen.Add(p.passageId);
+            p.ApplyVisual();
+            if (!silent) Narrator.Speak(p.narratorOnOpen, p.narratorClip);
+            var nav = FindAnyObjectByType<RuntimeNavMesh>();
+            if (nav != null && Application.isPlaying && !silent) nav.Rebuild();
+            if (PassageOpened != null) PassageOpened(p);
+            if (!silent) Save();
+        }
+
+        /// <summary>When every shelf of the room is full: the room is complete, its reward is given, its doors open.</summary>
+        void CheckRoom(Room room, bool silent)
+        {
+            if (room == null || IsRoomComplete(room.roomId)) return;
+            int cap = RoomCapacity(room);
+            if (cap <= 0 || RoomBooks(room) < cap) return;
+            State.roomsComplete.Add(room.roomId);
+            if (room.startsUnlocked) State.floorComplete = true;
+            GiveItem(room.rewardItem);
+            if (!silent) Narrator.Speak(room.narratorOnComplete, room.narratorClip);
+            if (RoomCompleted != null) RoomCompleted(room);
+            if (room.startsUnlocked && FloorCompleted != null) FloorCompleted();
+            foreach (var p in passages) p.Refresh(silent);
+            if (!silent) Save();
+        }
+
+        /// <summary>Shows only the room the player is in and the rooms its open doors lead to.</summary>
+        void UpdateRoomVisibility()
+        {
+            var player = PlayerInteractor.Instance;
+            if (player == null || rooms.Count < 2) return;
+            var here = RoomAt(player.transform.position);
+            if (here == null) return; // between two rooms: keep what is shown
+            foreach (var r in rooms)
+            {
+                bool show = r == here;
+                foreach (var p in passages)
+                {
+                    if (p.kind != PassageKind.Door || !p.IsOpen) continue;
+                    var from = RoomOf(p);
+                    var to = FindRoom(p.leadsTo);
+                    if ((from == here && to == r) || (to == here && from == r)) show = true;
+                }
+                r.SetVisible(show);
+            }
         }
 
         // ---------- time and saving ----------
 
+        float visibilityTimer;
+
         void Update()
         {
+            visibilityTimer -= Time.unscaledDeltaTime;
+            if (visibilityTimer <= 0f) { visibilityTimer = 0.3f; UpdateRoomVisibility(); }
             State.playSeconds += Time.deltaTime;
             autosaveTimer += Time.unscaledDeltaTime;
             if (autosaveTimer >= config.autosaveSeconds) { autosaveTimer = 0f; Save(); }
@@ -340,6 +468,11 @@ namespace Babel
             for (int i = 0; i < shelves.Count; i++)
                 shelves[i].Restore(i < State.shelfCounts.Count ? State.shelfCounts[i] : 0);
 
+            // Rooms already full and passages already open come back as they were, without the narrator.
+            if (State.floorComplete && FindRoom("main") != null && !State.roomsComplete.Contains("main")) State.roomsComplete.Add("main");
+            foreach (var r in rooms) CheckRoom(r, true);
+            foreach (var p in passages) p.Refresh(true);
+
             // Books that were in a bookkeeper's arms go back on the player's desk.
             if (State.booksInTransit > 0 && desks.Count > 0)
             {
@@ -359,7 +492,8 @@ namespace Babel
                 seated++;
             }
             State.writers = seated;
-            for (int i = 0; i < State.bookkeepers; i++) SpawnBookkeeper(false);
+            for (int i = 0; i < State.bookkeepers; i++) SpawnBookkeeper(false, i < State.bookkeeperZones.Count ? State.bookkeeperZones[i] : 0);
+            while (State.bookkeeperZones.Count < State.bookkeepers) State.bookkeeperZones.Add(0);
 
             if (PlayerInteractor.Instance != null) PlayerInteractor.Instance.SetCarrying(State.playerCarrying);
             if (State.booksShelved == 0 && State.booksWritten == 0)
