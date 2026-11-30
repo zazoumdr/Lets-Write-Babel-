@@ -55,11 +55,13 @@ namespace Babel
             for (int i = 0; i < order.Count; i++)
             {
                 var part = new Mesh();
+                part.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32; // big merges pass 65 535 vertices
                 part.CombineMeshes(groups[order[i]].ToArray(), true, true);
                 parts[i] = new CombineInstance { mesh = part, transform = Matrix4x4.identity };
             }
             var mesh = new Mesh();
             mesh.name = parent.name;
+            mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.CombineMeshes(parts, false, false);
             mesh.RecalculateBounds();
             foreach (var p in parts) Kill(p.mesh);

@@ -76,6 +76,23 @@ namespace Babel
             };
         }
 
+        /// <summary>A bookcase full of books with no gameplay on it (no Shelf Bay, no collider): for the load test.</summary>
+        public static GameObject BookcaseModel(FurnitureStyle s)
+        {
+            var go = Bookcase(s);
+            var bay = go.GetComponent<ShelfBay>();
+            bay.Restore(bay.Capacity);
+            foreach (var row in bay.rowFills) for (int i = 0; i < row.childCount; i++) row.GetChild(i).gameObject.SetActive(true);
+            Visuals.Kill(bay);
+            Visuals.Kill(go.GetComponent<Collider>());
+            var approach = go.transform.Find("Approach");
+            if (approach != null) Visuals.Kill(approach.gameObject);
+            return go;
+        }
+
+        /// <summary>A ceiling lamp of this style, light included.</summary>
+        public static GameObject LampModel(FurnitureStyle s) { return Lamp(s); }
+
         // ---------- shape helpers ----------
 
         static GameObject Part(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 size, Material m, bool collider = false, Vector3 euler = default(Vector3))
