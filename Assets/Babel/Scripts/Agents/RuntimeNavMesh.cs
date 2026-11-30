@@ -14,6 +14,8 @@ namespace Babel
     public class RuntimeNavMesh : MonoBehaviour
     {
         [Header("Zone couverte")]
+        [Tooltip("Coché : la zone de marche suit les salles chargées (leurs cadres orange), une par groupe de salles (Zone). Décoché : les cadres ci-dessous.")]
+        public bool fromRooms = true;
         [Tooltip("Centre de la zone où le personnel peut marcher (cadre vert). Seul le sol compte : garde la hauteur basse.")]
         public Vector3 center = new Vector3(0f, 0f, -2f);
         [Tooltip("Taille de la zone, en mètres. La hauteur (Y) ne doit couvrir que le sol et le bas des meubles.")]
@@ -68,13 +70,43 @@ namespace Babel
             return sources;
         }
 
+        /// <summary>The areas to cover: one per group of loaded rooms (their orange boxes put together), or the boxes set here.</summary>
+        List<Bounds> Areas()
+        {
+            var areas = new List<Bounds>();
+            var gm = GameManager.Instance;
+            if (fromRooms && gm != null && gm.Rooms.Count > 0)
+            {
+                var byZone = new Dictionary<int, Bounds>();
+                foreach (var room in gm.Rooms)
+                {
+                    if (room == null) continue;
+                    var b = new Bounds(room.areaCenter, room.areaSize + new Vector3(2f, 0.6f, 2f));
+                    Bounds acc;
+                    if (byZone.TryGetValue(room.zone, out acc)) { acc.Encapsulate(b); byZone[room.zone] = acc; }
+                    else byZone[room.zone] = b;
+                }
+                areas.AddRange(byZone.Values);
+            }
+            else areas.Add(new Bounds(center, size));
+            areas.AddRange(extraAreas);
+            return areas;
+        }
+
+        static bool Same(List<Bounds> a, List<Bounds> b)
+        {
+            if (a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++)
+                if ((a[i].center - b[i].center).sqrMagnitude > 0.01f || (a[i].size - b[i].size).sqrMagnitude > 0.01f) return false;
+            return true;
+        }
+
         [ContextMenu("Reconstruire maintenant")]
         public void Build()
         {
             Clear();
             var settings = Settings();
-            var areas = new List<Bounds> { new Bounds(center, size) };
-            areas.AddRange(extraAreas);
+            var areas = Areas();
             // Built in the background so the game doesn't freeze on big rooms; staff walk in straight lines for the first seconds.
             foreach (var bounds in areas)
             {
@@ -101,7 +133,7 @@ namespace Babel
         /// <summary>Updates the walkable areas in the background (after a door opens), keeping the old ones until done.</summary>
         public void Rebuild()
         {
-            if (datas.Count == 0) { Build(); return; }
+            if (datas.Count == 0 || !Same(Areas(), builtAreas)) { Build(); return; }
             var settings = Settings();
             for (int i = 0; i < datas.Count; i++)
                 NavMeshBuilder.UpdateNavMeshDataAsync(datas[i], settings, Sources(builtAreas[i]), builtAreas[i]);

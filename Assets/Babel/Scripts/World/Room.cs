@@ -17,6 +17,8 @@ namespace Babel
         public string displayName = "The main room";
         [Tooltip("Ouverte dès le début (la salle principale). Les autres s'ouvrent par un passage.")]
         public bool startsUnlocked;
+        [Tooltip("Premier numéro de sauvegarde des bibliothèques et bureaux de cette salle (salle principale 0, municipale 1000, Belmont 2000, backrooms 3000, une nouvelle salle 4000...). Clic droit > Renuméroter après avoir ajouté ou dupliqué des meubles.")]
+        public int saveIndexBase;
         [Tooltip("Groupe de salles reliées à pied. Le personnel ne passe pas d'un groupe à l'autre (par exemple, il ne monte pas à l'échelle). 0 = la salle principale et ce qui y est relié par des couloirs.")]
         public int zone;
 
@@ -47,6 +49,32 @@ namespace Babel
         public Transform restPoint;
 
         public bool Contains(Vector3 p) { return new Bounds(areaCenter, areaSize).Contains(p); }
+
+        /// <summary>
+        /// Gives every bookcase and desk of this room its own save number, from Save Index Base, in the order of the hierarchy.
+        /// Do it after adding, duplicating or deleting furniture (two bookcases with the same number would share their books in the save).
+        /// </summary>
+        [ContextMenu("Renuméroter les bibliothèques et bureaux de cette salle")]
+        public int Renumber()
+        {
+            int n = saveIndexBase, changed = 0;
+            foreach (var s in GetComponentsInChildren<ShelfBay>(true))
+                if (s.GetComponentInParent<Room>() == this) { if (s.saveIndex != n) changed++; s.saveIndex = n++; }
+            n = saveIndexBase;
+            foreach (var d in GetComponentsInChildren<Desk>(true))
+                if (d.GetComponentInParent<Room>() == this) { if (d.saveIndex != n) changed++; d.saveIndex = n++; }
+            return changed;
+        }
+
+        /// <summary>True when two bookcases or two desks of this room have the same save number.</summary>
+        public bool HasDuplicateNumbers()
+        {
+            var seen = new HashSet<int>();
+            foreach (var s in GetComponentsInChildren<ShelfBay>(true)) if (s.GetComponentInParent<Room>() == this && !seen.Add(s.saveIndex)) return true;
+            seen.Clear();
+            foreach (var d in GetComponentsInChildren<Desk>(true)) if (d.GetComponentInParent<Room>() == this && !seen.Add(d.saveIndex)) return true;
+            return false;
+        }
 
         readonly List<Renderer> renderers = new List<Renderer>();
         readonly List<Light> lights = new List<Light>();

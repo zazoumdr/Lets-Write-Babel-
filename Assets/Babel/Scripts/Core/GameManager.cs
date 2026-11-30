@@ -86,6 +86,8 @@ namespace Babel
             CollectWorld();
             Load();
             loaded = true;
+            var nav = FindAnyObjectByType<RuntimeNavMesh>();
+            if (nav != null) nav.Rebuild(); // now that the rooms are known
         }
 
         void OnDestroy() { if (Instance == this) Instance = null; }
@@ -477,6 +479,12 @@ namespace Babel
 
         void OnRoomLoaded(GameObject root)
         {
+            foreach (var r in root.GetComponentsInChildren<Room>(true))
+                if (r.HasDuplicateNumbers())
+                {
+                    r.Renumber();
+                    Debug.LogWarning("Babel: in " + r.displayName + ", two bookcases or desks had the same save number. They were renumbered for this session; open the room's scene, right-click its Room component > Renuméroter, and save the scene.");
+                }
             foreach (var r in root.GetComponentsInChildren<Room>(true)) if (!rooms.Contains(r)) { rooms.Add(r); r.CacheVisuals(); }
             foreach (var d in root.GetComponentsInChildren<Desk>(true)) if (!desks.Contains(d)) { desks.Add(d); RestoreDesk(d); }
             foreach (var s in root.GetComponentsInChildren<ShelfBay>(true)) if (!shelves.Contains(s)) { shelves.Add(s); s.Restore(SavedShelf(s.saveIndex)); }

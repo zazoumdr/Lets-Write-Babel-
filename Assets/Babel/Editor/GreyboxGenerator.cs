@@ -124,8 +124,8 @@ namespace Babel.EditorTools
         /// One scene per room after the main one (Assets/Babel/Scenes/Rooms/Room_municipal...), added to the build:
         /// the game loads each one only when its passage opens. Open a room scene to rework that room by hand.
         /// </summary>
-        [MenuItem("Babel/Recréer les scènes des salles", false, 3)]
-        public static void RebuildRoomScenesMenu()
+        [MenuItem("Babel/Créer les scènes des salles qui manquent", false, 3)]
+        public static void BuildMissingRoomScenesMenu()
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             var current = EditorSceneManager.GetActiveScene().path;
@@ -133,13 +133,26 @@ namespace Babel.EditorTools
             if (!string.IsNullOrEmpty(current)) EditorSceneManager.OpenScene(current);
         }
 
-        public static void BuildRoomScenes()
+        [MenuItem("Babel/Recréer toutes les scènes des salles (efface ton travail dedans)", false, 4)]
+        public static void RebuildRoomScenesMenu()
+        {
+            if (!EditorUtility.DisplayDialog("Babel", "Recréer les scènes de la bibliothèque municipale, de la bibliothèque des Belmont et des backrooms ?\n\nTout ce que tu y as construit sera perdu.", "Tout recréer", "Annuler")) return;
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            var current = EditorSceneManager.GetActiveScene().path;
+            BuildRoomScenes(true);
+            if (!string.IsNullOrEmpty(current)) EditorSceneManager.OpenScene(current);
+        }
+
+        /// <summary>Makes the room scenes that don't exist yet (or all of them with `overwrite`). Never touches a scene you built unless asked.</summary>
+        public static void BuildRoomScenes(bool overwrite = false)
         {
             if (!AssetDatabase.IsValidFolder(PrefabFolder)) CreatePrefabs();
             EnsureFolder(RoomSceneFolder);
             EnsureFolder(MaterialsFolder);
             foreach (var id in Floor1Builder.RoomIds)
             {
+                string path = RoomSceneFolder + "/Room_" + id + ".unity";
+                if (!overwrite && File.Exists(path)) { AddToBuild(path); continue; }
                 var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 Visuals.Greyscale = true;
                 Visuals.ClearCache();
@@ -151,12 +164,11 @@ namespace Babel.EditorTools
                     Visuals.Greyscale = false;
                     Visuals.ClearCache();
                 }
-                string path = RoomSceneFolder + "/Room_" + id + ".unity";
                 EditorSceneManager.SaveScene(scene, path);
                 AddToBuild(path);
             }
             AssetDatabase.SaveAssets();
-            Debug.Log("Babel : scènes des salles créées dans " + RoomSceneFolder + " et ajoutées au build.");
+            Debug.Log("Babel : scènes des salles prêtes dans " + RoomSceneFolder + " (celles qui existaient déjà n'ont pas été touchées) et ajoutées au build.");
         }
 
         /// <summary>Adds a scene to File > Build Profiles (Build Settings) if it isn't there, so the game can load it.</summary>
