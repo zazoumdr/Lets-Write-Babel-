@@ -32,6 +32,14 @@ namespace Babel
         [Tooltip("Voix du narrateur pour cette phrase (facultatif).")]
         public AudioClip narratorClip;
 
+        [Header("Chute (un trou dans la salle)")]
+        [Tooltip("Si le joueur tombe plus bas que cette hauteur, il revient au point Fall Respawn.")]
+        public float fallLimitY = -1000f;
+        [Tooltip("Où le joueur se réveille après une chute (vide = pas de chute possible).")]
+        public Transform fallRespawn;
+        [Tooltip("Ce que dit le narrateur après une chute.")]
+        [TextArea(2, 5)] public string narratorOnFall = "";
+
         [Header("Personnel de ce groupe de salles")]
         [Tooltip("Où apparaît le personnel embauché pour ce groupe (vide = le point du Game Manager).")]
         public Transform staffSpawn;

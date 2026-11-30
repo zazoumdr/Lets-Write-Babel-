@@ -21,6 +21,11 @@ namespace Babel
 
         [Tooltip("Autres zones séparées (par exemple une salle à une autre hauteur). Chacune a sa propre zone de marche.")]
         public List<Bounds> extraAreas = new List<Bounds>();
+        [Tooltip("Passages entre deux zones voisines (le personnel les traverse comme un couloir).")]
+        public List<Link> links = new List<Link>();
+
+        [System.Serializable]
+        public class Link { public Vector3 start; public Vector3 end; [Min(0.1f)] public float width = 2f; }
 
         [Header("Personnel")]
         [Tooltip("Rayon d'un personnage, en mètres. Plus grand = il passe plus loin des meubles, mais ne passe plus dans les passages étroits.")]
@@ -36,6 +41,7 @@ namespace Babel
         readonly List<NavMeshDataInstance> instances = new List<NavMeshDataInstance>();
         readonly List<NavMeshData> datas = new List<NavMeshData>();
         readonly List<Bounds> builtAreas = new List<Bounds>();
+        readonly List<NavMeshLinkInstance> linkInstances = new List<NavMeshLinkInstance>();
 
         // Start, not Awake: by then every wall, desk and cubicle of the scene (or of the Floor 1 builder) exists.
         void Start() { if (datas.Count == 0) Build(); }
@@ -69,15 +75,27 @@ namespace Babel
             var settings = Settings();
             var areas = new List<Bounds> { new Bounds(center, size) };
             areas.AddRange(extraAreas);
+            // Built in the background so the game doesn't freeze on big rooms; staff walk in straight lines for the first seconds.
             foreach (var bounds in areas)
             {
-                var data = NavMeshBuilder.BuildNavMeshData(settings, Sources(bounds), bounds, Vector3.zero, Quaternion.identity);
-                if (data == null) { Debug.LogWarning("Babel: a walkable area could not be built; staff will walk in straight lines there."); continue; }
+                var data = new NavMeshData(settings.agentTypeID);
                 datas.Add(data);
                 builtAreas.Add(bounds);
                 instances.Add(NavMesh.AddNavMeshData(data));
+                NavMeshBuilder.UpdateNavMeshDataAsync(data, settings, Sources(bounds), bounds);
             }
             AgentTypeId = settings.agentTypeID;
+            foreach (var l in links)
+            {
+                var d = new NavMeshLinkData();
+                d.startPosition = l.start;
+                d.endPosition = l.end;
+                d.width = l.width;
+                d.bidirectional = true;
+                d.agentTypeID = settings.agentTypeID;
+                d.costModifier = -1f;
+                linkInstances.Add(NavMesh.AddLink(d));
+            }
         }
 
         /// <summary>Updates the walkable areas in the background (after a door opens), keeping the old ones until done.</summary>
@@ -91,8 +109,10 @@ namespace Babel
 
         void Clear()
         {
-            foreach (var inst in instances) if (inst.valid) inst.Remove();
+            foreach (var inst in instances) NavMesh.RemoveNavMeshData(inst);
             instances.Clear();
+            foreach (var li in linkInstances) NavMesh.RemoveLink(li);
+            linkInstances.Clear();
             datas.Clear();
             builtAreas.Clear();
         }
@@ -116,6 +136,7 @@ namespace Babel
             Gizmos.color = new Color(0.3f, 1f, 0.4f);
             Gizmos.DrawWireCube(center, size);
             foreach (var b in extraAreas) Gizmos.DrawWireCube(b.center, b.size);
+            foreach (var l in links) Gizmos.DrawLine(l.start + Vector3.up * 0.2f, l.end + Vector3.up * 0.2f);
         }
     }
 }

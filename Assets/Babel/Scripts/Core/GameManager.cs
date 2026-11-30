@@ -412,9 +412,24 @@ namespace Babel
         // ---------- time and saving ----------
 
         float visibilityTimer;
+        Room lastRoom;
+
+        /// <summary>Someone fell into a hole: back to the room's respawn point, and the narrator comments.</summary>
+        void CheckFall()
+        {
+            var player = PlayerInteractor.Instance;
+            if (player == null) return;
+            var pos = player.transform.position;
+            var here = RoomAt(pos);
+            if (here != null) { lastRoom = here; return; }
+            if (lastRoom == null || lastRoom.fallRespawn == null || pos.y > lastRoom.fallLimitY) return;
+            player.TeleportTo(lastRoom.fallRespawn.position, lastRoom.fallRespawn.eulerAngles.y);
+            Narrator.Speak(lastRoom.narratorOnFall);
+        }
 
         void Update()
         {
+            CheckFall();
             visibilityTimer -= Time.unscaledDeltaTime;
             if (visibilityTimer <= 0f) { visibilityTimer = 0.3f; UpdateRoomVisibility(); }
             State.playSeconds += Time.deltaTime;
